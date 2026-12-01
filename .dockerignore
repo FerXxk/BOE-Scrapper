@@ -1,0 +1,6 @@
+.git
+.env
+informes/
+data/
+__pycache__/
+*.ps1

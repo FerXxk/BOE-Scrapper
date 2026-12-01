@@ -1,0 +1,116 @@
+"""Utilidades compartidas: HTTP, normalización de texto y filtro de palabras."""
+from __future__ import annotations
+
+import html
+import io
+import logging
+import re
+import time
+import unicodedata
+from dataclasses import dataclass, field
+
+import requests
+
+log = logging.getLogger("boe-bomberos")
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36 boe-bomberos/1.0"
+)
+
+
+@dataclass
+class Resultado:
+    fuente: str          # "BOE" o "BOP Sevilla"…
+    fecha: str           # dd/mm/aaaa
+    seccion: str
+    organismo: str
+    titulo: str
+    url: str
+    id: str
+    url_pdf: str = ""
+    motivo: str = ""     # "título" o "texto"
+    extracto: str = ""
+
+
+@dataclass
+class Http:
+    timeout: int = 30
+    pausa: float = 0.0
+    sesion: requests.Session = field(default_factory=requests.Session)
+
+    def __post_init__(self) -> None:
+        self.sesion.headers["User-Agent"] = USER_AGENT
+
+    def get(self, url: str, accept: str = "*/*") -> requests.Response:
+        r = self.sesion.get(url, headers={"Accept": accept}, timeout=self.timeout)
+        r.raise_for_status()
+        if self.pausa:
+            time.sleep(self.pausa)
+        return r
+
+    def texto(self, url: str) -> str:
+        """Descarga una página o PDF y devuelve su texto plano."""
+        r = self.get(url)
+        tipo = r.headers.get("Content-Type", "").lower()
+        if "pdf" in tipo or r.content[:4] == b"%PDF":
+            return texto_pdf(r.content)
+        r.encoding = r.encoding if r.encoding and r.encoding.lower() != "iso-8859-1" else r.apparent_encoding
+        return limpiar_html(r.text)
+
+
+def texto_pdf(datos: bytes) -> str:
+    try:
+        from pypdf import PdfReader
+
+        lector = PdfReader(io.BytesIO(datos))
+        return " ".join((p.extract_text() or "") for p in lector.pages[:15])
+    except Exception as e:  # PDF escaneado, cifrado, etc.
+        log.debug("No se pudo leer PDF: %s", e)
+        return ""
+
+
+_RE_SCRIPTS = re.compile(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>")
+_RE_TAGS = re.compile(r"<[^>]+>")
+_RE_ESPACIOS = re.compile(r"\s+")
+
+
+def limpiar_html(s: str) -> str:
+    s = _RE_SCRIPTS.sub(" ", s or "")
+    s = _RE_TAGS.sub(" ", s)
+    return _RE_ESPACIOS.sub(" ", html.unescape(s)).strip()
+
+
+def normalizar(s: str) -> str:
+    """Minúsculas y sin tildes, para que 'extincion' encuentre 'Extinción'."""
+    s = unicodedata.normalize("NFD", s or "")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn").lower()
+
+
+class Filtro:
+    def __init__(self, titulo: list[str], texto: list[str], excluir: list[str]):
+        self.titulo = self._compilar(titulo)
+        self.texto = self._compilar(texto)
+        self.excluir = self._compilar(excluir) if excluir else None
+
+    @staticmethod
+    def _compilar(patrones: list[str]) -> re.Pattern:
+        return re.compile("(" + "|".join(normalizar(p) for p in patrones) + ")")
+
+    def _excluido(self, s: str) -> bool:
+        return bool(self.excluir and self.excluir.search(normalizar(s)))
+
+    def en_titulo(self, s: str) -> bool:
+        return bool(self.titulo.search(normalizar(s))) and not self._excluido(s)
+
+    def en_texto(self, s: str) -> str | None:
+        """Devuelve un extracto alrededor de la coincidencia, o None."""
+        plano = _RE_ESPACIOS.sub(" ", s or "")
+        norm = normalizar(plano)  # misma longitud que plano (solo quita marcas combinadas)
+        m = self.texto.search(norm)
+        if not m or self._excluido(plano[:600]):
+            return None
+        # normalizar() puede acortar el texto si había caracteres compuestos;
+        # se recalcula la posición sobre el texto original de forma aproximada.
+        ini = max(0, m.start() - 180)
+        return "…" + plano[ini : ini + 420].strip() + "…"
