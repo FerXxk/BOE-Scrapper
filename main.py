@@ -141,7 +141,8 @@ def main() -> int:
     p.add_argument("--dias", type=int, default=config.DIAS, help="días hacia atrás (por defecto config.DIAS)")
     p.add_argument("--hasta", type=date.fromisoformat, default=date.today(), help="último día, AAAA-MM-DD")
     p.add_argument("--todo", action="store_true", help="no filtrar lo ya avisado")
-    p.add_argument("--no-guardar", action="store_true", help="no actualizar data/vistos.json")
+    p.add_argument("--no-guardar", action="store_true",
+                   help="no guardar nada en data/ (vistos, seguimiento, temario): para pruebas")
     p.add_argument("--sin-ocultar", action="store_true", help="no ocultar nada (ignora OCULTAR_SISTEMAS)")
     p.add_argument("--solo-boe", action="store_true")
     p.add_argument("--solo-bop", action="store_true")
