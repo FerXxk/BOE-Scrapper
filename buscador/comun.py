@@ -42,29 +42,34 @@ class Http:
     def __post_init__(self) -> None:
         self.sesion.headers["User-Agent"] = USER_AGENT
 
-    def get(self, url: str, accept: str = "*/*") -> requests.Response:
-        r = self.sesion.get(url, headers={"Accept": accept}, timeout=self.timeout)
+    def get(self, url: str, accept: str = "*/*", timeout: int | None = None) -> requests.Response:
+        r = self.sesion.get(url, headers={"Accept": accept}, timeout=timeout or self.timeout)
         r.raise_for_status()
         if self.pausa:
             time.sleep(self.pausa)
         return r
 
-    def texto(self, url: str) -> str:
-        """Descarga una página o PDF y devuelve su texto plano."""
+    def html(self, url: str) -> str:
         r = self.get(url)
+        r.encoding = r.encoding if r.encoding and r.encoding.lower() != "iso-8859-1" else r.apparent_encoding
+        return r.text
+
+    def texto(self, url: str, max_paginas: int = 40) -> str:
+        """Descarga una página o PDF y devuelve su texto plano."""
+        r = self.get(url, timeout=max(self.timeout, 60))
         tipo = r.headers.get("Content-Type", "").lower()
         if "pdf" in tipo or r.content[:4] == b"%PDF":
-            return texto_pdf(r.content)
+            return texto_pdf(r.content, max_paginas)
         r.encoding = r.encoding if r.encoding and r.encoding.lower() != "iso-8859-1" else r.apparent_encoding
         return limpiar_html(r.text)
 
 
-def texto_pdf(datos: bytes) -> str:
+def texto_pdf(datos: bytes, max_paginas: int = 40) -> str:
     try:
         from pypdf import PdfReader
 
         lector = PdfReader(io.BytesIO(datos))
-        return " ".join((p.extract_text() or "") for p in lector.pages[:15])
+        return " ".join((p.extract_text() or "") for p in lector.pages[:max_paginas])
     except Exception as e:  # PDF escaneado, cifrado, etc.
         log.debug("No se pudo leer PDF: %s", e)
         return ""

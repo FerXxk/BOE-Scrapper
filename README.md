@@ -134,9 +134,29 @@ buscador/
   informe.py       ← informe HTML
 ```
 
+## Boletines provinciales soportados
+
+Comprobado el 01/12/2026: solo **13 de los 52** boletines (50 provincias más Ceuta y Melilla) tienen un feed o una API que se pueda leer. 11 están activos:
+
+| Boletín | Cómo se lee |
+|---|---|
+| BOP Badajoz, BORM Murcia, BOP Valladolid | Feed con un elemento por anuncio y título descriptivo |
+| BOP Barcelona, BOB Bizkaia, BOP Ávila, BOCM Madrid | Feed por anuncio; el asunto va en el resumen (Barcelona, en catalán) |
+| BOC Cantabria | Feed de la sección "Oposiciones y Concursos" |
+| BOP Ourense | API JSON del portal (sin documentar) |
+| BOP Palencia, BOIB Illes Balears | Feed de boletines completos: se abren sus PDF y se busca dentro |
+
+Desactivados: **Guadalajara** (su feed pesa unos 50 MB y bloquea la IP tras unas pocas descargas) y **Melilla** (los enlaces de su feed devuelven 404).
+
+Sin feed ni API: el resto, entre ellos Sevilla, Málaga, Cádiz, Valencia, Zaragoza, Asturias y Navarra. La lista completa, con el motivo de cada uno, está en `SIN_FEED`, en [`fuentes_bop.py`](fuentes_bop.py).
+
+Con las palabras del ejemplo, una ejecución de 3 días tarda unos 45 segundos.
+
 ## Limitaciones
 
 - No todos los BOP tienen RSS o API. Los que no tienen no se pueden leer (en `fuentes_bop.py` se indica cuáles y por qué).
+- Si un boletín publica en catalán, gallego o euskera, añade las palabras en ese idioma (el ejemplo ya incluye "bomber", "extinció d'incendis" y "suhiltzaile").
+- En los boletines completos (Palencia, BOIB), el resultado enlaza al PDF del boletín o de la sección, no al anuncio concreto.
 - Algunos boletines solo publican PDF escaneados. Sin texto, no se puede buscar dentro.
 - El BOE solo publica un extracto de las convocatorias locales; las bases completas están en el BOP o en el boletín autonómico. Comprueba siempre plazos y requisitos en el boletín original.
 - Los feeds de los BOP solo muestran los últimos anuncios. Si revisas muchos días hacia atrás, en los boletines con mucho volumen pueden faltar los más antiguos.

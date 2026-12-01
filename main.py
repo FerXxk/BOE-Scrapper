@@ -80,7 +80,7 @@ def main() -> int:
             if f.get("activo", True) and (not provincias or f["provincia"].lower() in provincias)
         ]
         log.info("Leyendo %d boletines provinciales/autonómicos…", len(fuentes))
-        res, errs = bop.buscar(fuentes, desde, filtro, http, config.BOP_LEER_TEXTO, vistos)
+        res, errs = bop.buscar(fuentes, desde, a.hasta, filtro, http, config.BOP_LEER_TEXTO, vistos)
         resultados += res
         errores += errs
 

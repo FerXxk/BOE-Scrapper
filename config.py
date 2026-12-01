@@ -25,11 +25,16 @@ DIAS = 3
 # --------------------------------------------------------------------------
 
 # Se buscan en el TÍTULO (y en el resumen, si el boletín lo trae).
+# Algunos boletines publican en catalán, gallego o euskera: añade también
+# esas variantes (p. ej. el BOP de Barcelona: "bomber", "extinció d'incendis").
 PALABRAS_TITULO = [
-    r"bomber[oa]s?",
+    r"(?<![a-z])bomber",                # bombero/a/os, y en catalán bomber/s
+    r"(?<![a-z])suhiltzaile",           # euskera
     r"extincion de incendios",
+    r"extincio d.incendis",            # catalán
     r"prevencion y extincion",
     r"salvamento",
+    r"\bsalvament\b",                  # catalán
     r"proteccion civil",
     r"incendios forestales",
     r"servicios? de emergencias?",
@@ -39,8 +44,9 @@ PALABRAS_TITULO = [
 # Se buscan en el TEXTO COMPLETO de los anuncios cuyo título es genérico
 # ("...para proveer varias plazas"). Más estrictas, porque el texto es largo.
 PALABRAS_TEXTO = [
-    r"bomber[oa]s?",
+    r"(?<![a-z])bomber",
     r"extincion de incendios",
+    r"extincio d.incendis",
     r"salvamento y extincion",
 ]
 
