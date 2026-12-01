@@ -10,6 +10,8 @@ from pathlib import Path
 from .analisis import FASES
 from .comun import Resultado, normalizar
 from .seguimiento import CSS as CSS_SEGUIMIENTO
+from .temario import CSS as CSS_TEMARIO
+from .temario import caja_html as caja_temario
 
 CSS = """
 body{font-family:Segoe UI,Arial,sans-serif;color:#222;max-width:960px;margin:16px auto;padding:0 12px}
@@ -90,6 +92,7 @@ def _resumen(r: Resultado) -> str:
 def generar(
     resultados: list[Resultado], errores: list[str], carpeta: str, periodo: str, tema: str,
     seguimiento_html: str = "",
+    cambios_temario: list | None = None,
 ) -> Path:
     """Escribe el informe HTML y devuelve su ruta. Los resultados marcados como ocultos
     (sistema de acceso en OCULTAR_SISTEMAS) van plegados al final."""
@@ -98,8 +101,8 @@ def generar(
     resultados = [r for r in resultados if not r.oculto]
     asunto = f"{tema} en boletines oficiales: {len(resultados)} novedad(es)"
 
-    # Cajas de arriba: plazos abiertos y próximos exámenes
-    cajas = []
+    # Cajas de arriba: cambios en el temario, plazos abiertos y próximos exámenes
+    cajas = [caja_temario(cambios_temario)] if cambios_temario else []
     abiertos = sorted((r for r in resultados if r.plazo_fin and r.plazo_fin >= hoy), key=lambda r: r.plazo_fin)
     if abiertos:
         items = "".join(f"<li><b>{_fecha(r.plazo_fin)}</b> ({_quedan(r.plazo_fin)}) · {_resumen(r)}</li>" for r in abiertos)
@@ -137,7 +140,7 @@ def generar(
         err = "<div class='err'><b>Boletines que no se pudieron leer:</b><br>" + "<br>".join(map(escape, errores)) + "</div>"
 
     html = (
-        f"<html><head><meta charset='utf-8'><title>{escape(asunto)}</title><style>{CSS}{CSS_SEGUIMIENTO}</style></head><body>"
+        f"<html><head><meta charset='utf-8'><title>{escape(asunto)}</title><style>{CSS}{CSS_SEGUIMIENTO}{CSS_TEMARIO}</style></head><body>"
         f"<h2>{escape(asunto)}</h2><div class='sub'>{escape(periodo)}</div>{''.join(cajas)}{''.join(bloques)}{err}"
         "<p class='sub'>Fuentes: API de datos abiertos del BOE y boletines provinciales. La fase, las plazas y "
         "los plazos se deducen automáticamente del texto: los plazos no descuentan festivos autonómicos ni "

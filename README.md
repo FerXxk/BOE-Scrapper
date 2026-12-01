@@ -30,7 +30,9 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
                                            │
           Seguimiento de cada convocatoria (data/convocatorias.json)
                                            │
-                   informe HTML del día + convocatorias.html
+         Cambios en las leyes del temario (BOE + legislación consolidada)
+                                           │
+            informe HTML del día + convocatorias.html + temario.html
 ```
 
 1. **BOE.** Descarga el sumario de cada día con la [API de datos abiertos del BOE](https://www.boe.es/datosabiertos/), que es pública y no necesita clave. Revisa las secciones que configures y busca tus palabras en el título de cada disposición. En la sección *II.B Oposiciones y concursos*, los anuncios de ayuntamientos, diputaciones y comunidades autónomas tienen títulos genéricos, así que abre su texto completo y busca dentro.
@@ -71,6 +73,19 @@ Una convocatoria es un organismo más una categoría, por ejemplo *Ayuntamiento 
 
 Se desactiva con `SEGUIMIENTO = False`. Para empezar de cero, borra `data/convocatorias.json`.
 
+### Aviso de cambios en el temario
+
+El temario de una oposición se basa en leyes concretas, y esas leyes se modifican. En el examen se pregunta por la versión **vigente** (normalmente a la fecha de la convocatoria), así que conviene enterarse cuando cambia algo de lo que estudias.
+
+En `TEMARIO` (en `config.py`) pones las leyes de tu temario con su identificador del BOE. Es el que aparece en la dirección de la ley: `https://www.boe.es/buscar/act.php?id=BOE-A-2015-10565` → `"BOE-A-2015-10565"`. El script avisa de dos formas:
+
+1. **El mismo día, en el BOE:** si sale una norma cuyo título modifica, deroga o refunde una ley del temario (por ejemplo, *"Real Decreto…, por el que se modifica el Código Técnico de la Edificación, aprobado por el Real Decreto 314/2006"*). Los títulos que solo *citan* la ley, como un convenio "de conformidad con la Ley 40/2015", no cuentan.
+2. **Con la legislación consolidada del BOE:** el BOE mantiene la lista de normas que han modificado cada ley y qué artículo cambia cada una. El script guarda la lista en `data/temario.json` y avisa de las nuevas, por ejemplo *"Ley 39/2015: SE AÑADE la disposición adicional 9, por Real Decreto-ley 6/2024"*. También avisa si una ley del temario está **derogada**, con la norma que la deroga.
+
+Los avisos salen en una caja morada arriba del informe, con enlace a la norma que cambia la ley y al **texto vigente**. Además, `informes/temario.html` muestra el estado de todas las leyes: enlace al texto vigente, fecha de su versión consolidada y últimas modificaciones.
+
+La primera ejecución solo guarda el estado de cada ley y avisa de las derogadas; a partir de ahí, avisa de cada cambio nuevo. La lista que viene es un ejemplo para bomberos (parte general y específica). Ya en la primera prueba detectó que dos clásicos de estos temarios están derogados: el RD 2267/2004 (por el RD 164/2025) y el RD 393/2007 (dejado sin efecto por la Orden INT/1068/2026). Cámbiala por el temario de tu convocatoria y añade la normativa autonómica de tu comunidad.
+
 ## Configuración
 
 Todo se ajusta en [`config.py`](config.py):
@@ -90,6 +105,7 @@ Todo se ajusta en [`config.py`](config.py):
 | `BOP_LEER_TEXTO` | Abrir el texto de los anuncios de BOP (encuentra más, pero tarda más) |
 | `OCULTAR_SISTEMAS` | Sistemas de acceso que se ocultan. Por defecto promoción interna, libre designación y traslados |
 | `SEGUIMIENTO` | Agrupar los anuncios de cada convocatoria en una línea de tiempo |
+| `AVISO_TEMARIO` / `TEMARIO` | Avisar de cambios en las leyes del temario (lista de leyes con su id del BOE) |
 
 Las palabras son expresiones regulares de Python: `bomber[oa]s?` encuentra *bombero*, *bombera*, *bomberos*…
 
@@ -187,6 +203,7 @@ buscador/
   bop.py           ← lectura de los BOP (feeds, HTML, JSON, PDF)
   analisis.py      ← fase del proceso, plazas, sistema, plazo, examen y organismo
   seguimiento.py   ← línea de tiempo de cada convocatoria (data/convocatorias.json)
+  temario.py       ← aviso de cambios en las leyes del temario (data/temario.json)
   comun.py         ← HTTP, extracción de texto (HTML/PDF) y filtro de palabras
   informe.py       ← informe HTML
 ```

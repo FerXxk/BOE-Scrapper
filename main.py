@@ -21,7 +21,7 @@ from pathlib import Path
 import config
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import analisis, boe, bop, informe, seguimiento
+from buscador import analisis, boe, bop, informe, seguimiento, temario
 from buscador.comun import Filtro, Http, limpiar_html, log, normalizar
 from fuentes_bop import ALIAS, COMUNIDADES, FUENTES_BOP
 
@@ -227,8 +227,25 @@ def main() -> int:
             seguimiento.pagina_html(datos_seg, config.CARPETA_INFORMES, config.TEMA)
         log.info("Seguimiento: %d convocatoria(s) con novedades, %d en total.", len(tocadas), len(datos_seg))
 
-    ruta = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo, config.TEMA, seguimiento_html)
+    # Cambios en las leyes del temario
+    cambios_temario = []
+    if getattr(config, "AVISO_TEMARIO", False) and getattr(config, "TEMARIO", []):
+        estado_t = temario.cargar(config.ARCHIVO_TEMARIO)
+        primera_vez = not estado_t.get("leyes")
+        dias = [desde + timedelta(days=i) for i in range((a.hasta - desde).days + 1)]
+        cambios_temario, errs = temario.revisar(config.TEMARIO, estado_t, dias, http)
+        errores += errs
+        if not a.no_guardar:
+            temario.guardar(config.ARCHIVO_TEMARIO, estado_t)
+            temario.pagina_html(estado_t, config.TEMARIO, config.CARPETA_INFORMES, config.TEMA)
+        log.info("Temario: %d ley(es) revisada(s), %d cambio(s) nuevo(s)%s.", len(config.TEMARIO),
+                 len(cambios_temario), " (primera revisión: se guarda el estado de cada ley)" if primera_vez else "")
+
+    ruta = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo, config.TEMA, seguimiento_html,
+                           cambios_temario)
     print()
+    for c in cambios_temario:
+        print(f"[Cambio en el temario] {c.ley}: {c.descripcion[:200]} ({c.origen})\n    {c.enlace}")
     visibles = [r for r in resultados if not r.oculto]
     for r in sorted(visibles, key=lambda r: (analisis.FASES[r.fase].orden, r.fuente)):
         grupos = " + ".join(f"{n or '?'} {c} ({s or '?'})" for n, c, s in r.puestos)

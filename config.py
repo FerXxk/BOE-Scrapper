@@ -125,6 +125,40 @@ SEGUIMIENTO = True
 ARCHIVO_SEGUIMIENTO = "data/convocatorias.json"
 
 # --------------------------------------------------------------------------
+# Aviso de cambios en el temario
+# --------------------------------------------------------------------------
+
+# Leyes de tu temario. El script avisa cuando el BOE publica una norma que las
+# modifica o deroga, y te enlaza el texto vigente (legislación consolidada).
+# El "id" es el que aparece en la dirección de la ley en el BOE:
+#   https://www.boe.es/buscar/act.php?id=BOE-A-2015-10565  ->  "BOE-A-2015-10565"
+# La lista que viene es un ejemplo para bomberos: cámbiala por la de tu convocatoria
+# (cada convocatoria publica su temario en sus bases) y añade la normativa
+# autonómica de emergencias y de bomberos de tu comunidad.
+AVISO_TEMARIO = True
+ARCHIVO_TEMARIO = "data/temario.json"
+TEMARIO = [
+    # Parte general
+    {"id": "BOE-A-1978-31229", "nombre": "Constitución Española"},
+    {"id": "BOE-A-2015-10565", "nombre": "Ley 39/2015, del Procedimiento Administrativo Común"},
+    {"id": "BOE-A-2015-10566", "nombre": "Ley 40/2015, de Régimen Jurídico del Sector Público"},
+    {"id": "BOE-A-1985-5392", "nombre": "Ley 7/1985, de Bases del Régimen Local"},
+    {"id": "BOE-A-1986-9865", "nombre": "RDL 781/1986, texto refundido de Régimen Local"},
+    {"id": "BOE-A-2015-11719", "nombre": "RDL 5/2015, Estatuto Básico del Empleado Público"},
+    {"id": "BOE-A-2007-6115", "nombre": "LO 3/2007, para la igualdad efectiva de mujeres y hombres"},
+    {"id": "BOE-A-2018-16673", "nombre": "LO 3/2018, de Protección de Datos Personales"},
+    {"id": "BOE-A-1995-24292", "nombre": "Ley 31/1995, de Prevención de Riesgos Laborales"},
+    # Parte específica
+    {"id": "BOE-A-2015-7730", "nombre": "Ley 17/2015, del Sistema Nacional de Protección Civil"},
+    {"id": "BOE-A-2006-5515", "nombre": "RD 314/2006, Código Técnico de la Edificación (DB-SI)"},
+    {"id": "BOE-A-2017-6606", "nombre": "RD 513/2017, Reglamento de instalaciones de protección contra incendios"},
+    {"id": "BOE-A-2004-21216", "nombre": "RD 2267/2004, seguridad contra incendios en establecimientos industriales"},
+    {"id": "BOE-A-2007-6237", "nombre": "RD 393/2007, Norma Básica de Autoprotección"},
+    {"id": "BOE-A-2003-21339", "nombre": "Ley 43/2003, de Montes"},
+    {"id": "BOE-A-2015-11722", "nombre": "RDL 6/2015, Ley de Tráfico y Seguridad Vial"},
+]
+
+# --------------------------------------------------------------------------
 # Salida
 # --------------------------------------------------------------------------
 
