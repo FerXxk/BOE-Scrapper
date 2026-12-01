@@ -108,14 +108,16 @@ class Filtro:
     def en_titulo(self, s: str) -> bool:
         return bool(self.titulo.search(normalizar(s))) and not self._excluido(s)
 
-    def en_texto(self, s: str) -> str | None:
-        """Devuelve un extracto alrededor de la coincidencia, o None."""
-        plano = _RE_ESPACIOS.sub(" ", s or "")
-        norm = normalizar(plano)  # misma longitud que plano (solo quita marcas combinadas)
-        m = self.texto.search(norm)
-        if not m or self._excluido(plano[:600]):
-            return None
-        # normalizar() puede acortar el texto si había caracteres compuestos;
-        # se recalcula la posición sobre el texto original de forma aproximada.
-        ini = max(0, m.start() - 180)
-        return "…" + plano[ini : ini + 420].strip() + "…"
+    def en_texto(self, s: str, con_titulo: bool = False) -> str | None:
+        """Devuelve un extracto alrededor de la coincidencia, o None.
+        con_titulo=True busca también las palabras de título (para sumarios)."""
+        plano = unicodedata.normalize("NFC", _RE_ESPACIOS.sub(" ", s or ""))
+        norm = normalizar(plano)  # misma longitud que plano en NFC (solo quita tildes)
+        patrones = (self.texto, self.titulo) if con_titulo else (self.texto,)
+        for patron in patrones:
+            for m in patron.finditer(norm):
+                ini = max(0, m.start() - 180)
+                extracto = plano[ini : ini + 420].strip()
+                if not self._excluido(extracto):
+                    return "…" + extracto + "…"
+        return None

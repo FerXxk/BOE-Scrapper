@@ -1,26 +1,44 @@
 """
 Boletines provinciales y autonómicos que se pueden leer automáticamente.
 
-Verificado el 01/12/2026. Solo 13 de los 52 boletines (50 provincias más
-Ceuta y Melilla) publican un feed o API utilizable; el resto solo tienen
-web HTML, PDF o alertas por correo (ver SIN_FEED al final).
+Verificado el 01/12/2026 sobre los 48 boletines en castellano (50 provincias
+más Ceuta y Melilla, sin los cuatro catalanes): 38 activos. Lo que queda sin
+leer y por qué está en NO_LEIDOS, al final.
 
-Campos:
+Campos comunes:
   provincia          nombre de la provincia (para PROVINCIAS en config.py)
   boletin            nombre que aparece en el informe
-  url                feed RSS/Atom o API
-  tipo               "anuncios"  -> un elemento por anuncio
-                     "boletin"   -> un elemento por boletín entero; se abre
-                                    el boletín para buscar dentro
-                     "ourense"   -> API JSON propia del BOP de Ourense
-  web                enlace de respaldo cuando el feed no trae enlaces
-  titulos_genericos  True si el título no dice de qué trata el anuncio y
-                     hay que abrirlo siempre
-  asunto_en_resumen  True si el título es solo el organismo y el asunto
-                     viene en el resumen
-  pdf_patron         (tipo "boletin") qué enlaces de la portada son los PDF
+  url                feed, API o página. Puede llevar la fecha con formato
+                     de Python, p. ej. {0:%d-%m-%Y}, y {pagina} si pagina
+  tipo               "anuncios" feed RSS/Atom con un elemento por anuncio
+                     "boletin"  feed con un elemento por boletín; se abren sus PDF
+                     "html"     página con la lista de anuncios (selectores CSS)
+                     "json"     API JSON con la lista de anuncios
+                     "pdf_dia"  PDF del boletín completo de cada día
+                     "ourense"  API JSON propia del BOP de Ourense
+  metodo / datos     "POST" y el formulario a enviar (admite la fecha)
+  cabeceras          cabeceras HTTP extra
+  encoding           codificación si el servidor no la declara bien
+  web                enlace de respaldo cuando no hay enlace al anuncio
+  leer_texto         False para no abrir nunca los anuncios de este boletín
   timeout            segundos de espera si el servidor es lento
   activo             False para no leerlo
+
+Feeds ("anuncios" / "boletin"):
+  titulos_genericos  True si el título no dice de qué trata y hay que abrirlo siempre
+  asunto_en_resumen  True si el título es solo el organismo y el asunto va en el resumen
+  pdf_patron         qué enlaces de la portada del boletín son sus PDF
+
+HTML ("html"), ver la documentación de buscador/bop.py::_leer_html:
+  item, titulo, organismo, resumen, enlace   selectores CSS
+  enlace_siguiente   regex del primer enlace después del item
+  seguir             regex del enlace a seguir antes de leer la lista
+  base_enlace        base para enlaces relativos
+  pagina_entera      True para buscar en el texto de toda la página de sumario
+
+JSON ("json"):
+  lista              ruta a la lista de anuncios dentro de la respuesta
+  campos             de dónde sale titulo, resumen, organismo, fecha, clave y enlace
 """
 
 FUENTES_BOP: list[dict] = [
@@ -31,18 +49,6 @@ FUENTES_BOP: list[dict] = [
         "url": "https://www.dip-badajoz.es/canales/atom_xml_bop.php?c=1&u=1",
         "tipo": "anuncios",
         "web": "https://www.dip-badajoz.es/bop/",
-    },
-    {
-        "provincia": "Barcelona",
-        "boletin": "BOP Barcelona",
-        "url": "https://bop.diba.cat/dades-obertes/butlleti-del-dia/feed",
-        "tipo": "anuncios",
-        "asunto_en_resumen": True,
-        "timeout": 120,  # el servidor tarda en generar el feed
-        # Cada página de anuncio tarda ~8 s y solo repite el resumen del feed,
-        # que ya trae el asunto completo (en catalán): no merece la pena abrirlas.
-        "leer_texto": False,
-        "web": "https://bop.diba.cat/",
     },
     {
         "provincia": "Bizkaia",
@@ -136,18 +142,324 @@ FUENTES_BOP: list[dict] = [
         "web": "https://boletin.dguadalajara.es/",
         "activo": False,
     },
+    # ---- Sin feed: API JSON del portal -------------------------------------
+    {
+        "provincia": "Huelva",
+        "boletin": "BOP Huelva",
+        "tipo": "json",
+        "url": "https://s2.diphuelva.es/lib/bope/anuncios_bop/ajaxAnuncios.php",
+        "metodo": "POST",
+        "datos": {"tipo": "1", "fecha": "{0:%Y-%m-%d}"},
+        "lista": "Anuncios",
+        "campos": {
+            "titulo": "titulo", "organismo": "entidad_anunciante", "fecha": "fecha_publicacion",
+            "clave": "id_anuncio", "enlace": "https://s2.diphuelva.es/portalweb/bope/anuncios/{documento}",
+        },
+        "web": "https://www.diphuelva.es/bop/",
+    },
+    {
+        # El JSON trae el texto completo de cada anuncio (contenidoHtml).
+        "provincia": "Cáceres",
+        "boletin": "BOP Cáceres",
+        "tipo": "json",
+        "url": "https://bop.dip-caceres.es/bop/services/anuncios/fechaPublicacion?fechaPublic={0:%m/%d/%Y}",
+        "lista": "data",
+        "campos": {
+            "titulo": "tituloAnuncio", "resumen": "contenidoHtml", "organismo": "nombreEntidad",
+            "clave": "csv", "enlace": "https://bop.dip-caceres.es/bop/anuncio.html?csv={csv}",
+        },
+        "web": "https://bop.dip-caceres.es/",
+    },
+    # ---- Sin feed: lista de anuncios en HTML -------------------------------
+    {
+        "provincia": "Sevilla",
+        "boletin": "BOP Sevilla",
+        "tipo": "html",
+        "url": "https://bopsevilla.dipusevilla.es/publica/consulta-de-bops/buscador/BOP-{0:%d-%m-%Y}/",
+        "item": "li.elementoListado",
+        "titulo": ".titulo_elemento",
+        "organismo": ".campo_1",
+        "web": "https://bopsevilla.dipusevilla.es/",
+    },
+    {
+        "provincia": "Granada",
+        "boletin": "BOP Granada",
+        "tipo": "html",
+        "url": "https://bop.dipgra.es/publica/consulta-de-bops/buscador/BOP-{0:%d-%m-%Y}/",
+        "item": "li.elementoListado",
+        "titulo": ".titulo_elemento",
+        "organismo": ".campo_1",
+        "web": "https://bop.dipgra.es/",
+    },
+    {
+        "provincia": "Huesca",
+        "boletin": "BOP Huesca",
+        "tipo": "html",
+        "url": "https://bop.dphuesca.es/publica/consulta-de-bops/buscador/BOP-{0:%d-%m-%Y}/",
+        "item": "li.elementoListado",
+        "titulo": ".titulo_elemento",
+        "organismo": ".campo_1",
+        "web": "https://bop.dphuesca.es/",
+    },
+    {
+        "provincia": "Córdoba",
+        "boletin": "BOP Córdoba",
+        "tipo": "html",
+        "url": "https://bop.dipucordoba.es/dia/{0:%d-%m-%Y}",
+        "item": ".announcement",
+        "enlace_siguiente": r"/visor-pdf/.*BOP-A-",
+        "web": "https://bop.dipucordoba.es/",
+    },
+    {
+        "provincia": "Jaén",
+        "boletin": "BOP Jaén",
+        "tipo": "html",
+        "url": "https://bop.dipujaen.es/bop/{0:%d-%m-%Y}",
+        "encoding": "iso-8859-1",
+        "item": "article",
+        "titulo": "p.edicto",
+        "enlace": "a[href*=descargarws]",
+        "web": "https://bop.dipujaen.es/",
+    },
+    {
+        "provincia": "Toledo",
+        "boletin": "BOP Toledo",
+        "tipo": "html",
+        "url": "https://bop.diputoledo.es/webEbop/ebopResumen.jsp?publication_date={0:%d/%m/%Y}&publication_date_to={0:%d/%m/%Y}",
+        "item": "div.announce",
+        "titulo": "li:-soup-contains('Resumen/Asunto')",
+        "enlace": "a[href^=DocGet]",
+        "web": "https://bop.diputoledo.es/webEbop/ebop.jsp",
+    },
+    {
+        "provincia": "Salamanca",
+        "boletin": "BOP Salamanca",
+        "tipo": "html",
+        "url": "https://sede.diputaciondesalamanca.gob.es/opencms/opencms/sede/BOP/index.jsp?fechaBoletin={0:%Y%m%d}",
+        "item": "div[style*='40px']",
+        "enlace": "a[href$='.pdf']",
+        "web": "https://sede.diputaciondesalamanca.gob.es/opencms/opencms/sede/BOP/index.jsp",
+    },
+    {
+        "provincia": "Soria",
+        "boletin": "BOP Soria",
+        "tipo": "html",
+        "url": "https://bop.dipsoria.es/index.php/mod.boloficial/mem.listadodia/fecha.{0:%d-%m-%Y}",
+        "seguir": r"/index\.php/mod\.boloficial/mem\.detalle/id\.\d+[^\"']*",
+        "item": "div[style*='15px'] p.fec-f1",
+        "enlace_siguiente": r"mod\.documentos/mem\.descargar",
+        "web": "https://bop.dipsoria.es/",
+    },
+    {
+        "provincia": "Burgos",
+        "boletin": "BOP Burgos",
+        "tipo": "html",
+        # Solo http: el servidor no acepta TLS moderno.
+        "url": "http://bopbur.diputaciondeburgos.es/hemeroteca/{0:%Y-%m-%d}",
+        "seguir": r"/bopbur-\d{4}-\d+",
+        "item": "li.bopbur-anuncio",
+        "titulo": "p",
+        "enlace": "p.bopbur-filefield-file a",
+        "web": "http://bopbur.diputaciondeburgos.es/",
+    },
+    {
+        "provincia": "Asturias",
+        "boletin": "BOPA Asturias",
+        "tipo": "html",
+        "url": "https://miprincipado.asturias.es/bopa-sumario?p_p_id=pa_sede_bopa_web_portlet_SedeBopaSummaryWeb"
+               "&p_p_lifecycle=0&p_p_state=normal&p_p_mode=view&p_r_p_summaryDate={0:%d}%2F{0:%m}%2F{0:%Y}"
+               "&p_r_p_summaryIsSearch=false",
+        "item": "dl",
+        "titulo": "dt",
+        "enlace": "dd a[href]",
+        "web": "https://miprincipado.asturias.es/bopa",
+    },
+    {
+        "provincia": "La Rioja",
+        "boletin": "BOR La Rioja",
+        "tipo": "html",
+        "url": "https://web.larioja.org/bor-portada/bor?filtros=%7B%22fecha_publicacion%22%3A%7B%22desde%22%3A%22"
+               "{0:%d}%2F{0:%m}%2F{0:%Y}%22%2C%22hasta%22%3A%22{0:%d}%2F{0:%m}%2F{0:%Y}%22%7D%2C%22type%22%3A"
+               "%5B%22bor_anuncio%22%5D%7D&page={pagina}",
+        "item": "li:has(h6)",
+        "titulo": "p > a",
+        "organismo": "h6",
+        "enlace": "a[href*=boranuncio]",
+        "web": "https://web.larioja.org/bor-portada/bor",
+    },
+    {
+        "provincia": "Gipuzkoa",
+        "boletin": "BOG Gipuzkoa",
+        "tipo": "html",
+        "url": "https://egoitza.gipuzkoa.eus/gao-bog/castell/bog/{0:%Y/%m/%d}/bc{0:%y%m%d}.htm",
+        "encoding": "iso-8859-15",
+        "item": "ul.anuncios > li",
+        "titulo": "div.titulo_anuncio",
+        "enlace": "div.enlace_html a",
+        "web": "https://egoitza.gipuzkoa.eus/es/bog",
+    },
+    {
+        # Títulos casi siempre en gallego ("bombeiro" ya está en las palabras de ejemplo).
+        "provincia": "A Coruña",
+        "boletin": "BOP A Coruña",
+        "tipo": "html",
+        "url": "https://bop.dacoruna.gal/bopportal/cambioBoletin?fechaInput={0:%d}%2F{0:%m}%2F{0:%Y}&lang=es_ES",
+        "item": "div.bloqueAnuncio",
+        "titulo": "p.resumenSumario",
+        "organismo": "h3.tituloEdicto",
+        "enlace": "a.enlaceHTML",
+        "base_enlace": "https://bop.dacoruna.gal/bopportal/publicado/{0:%Y/%m/%d}/",
+        "web": "https://bop.dacoruna.gal/bopportal/",
+    },
+    {
+        "provincia": "Pontevedra",
+        "boletin": "BOP Pontevedra",
+        "tipo": "html",
+        "url": "https://boppo.depo.gal/detalle/-/boppo/{0:%Y/%m/%d}",
+        "item": "li:has(p.sumario)",
+        "titulo": "p.sumario a",
+        "organismo": "span.pub",
+        "enlace": "p.sumario a",
+        "web": "https://boppo.depo.gal/",
+    },
+    # ---- Sin feed: solo el último boletín (hay que ejecutarlo a diario) -----
+    {
+        "provincia": "Teruel",
+        "boletin": "BOP Teruel",
+        "tipo": "html",
+        "url": "https://236ws.dpteruel.es/DPT/bopt.nsf/inicio.xsp",
+        "item": "a.link_anuncio",
+        "web": "https://236ws.dpteruel.es/DPT/bopt.nsf/inicio.xsp",
+    },
+    {
+        "provincia": "Zamora",
+        "boletin": "BOP Zamora",
+        "tipo": "html",
+        "url": "https://www.diputaciondezamora.es/opencms/servicios/BOP/bop/index.html",
+        "seguir": r"/opencms/servicios/BOP/indice-bop/[0-9a-f-]{36}/",
+        "item": "div#anuncio",
+        "titulo": "div.text",
+        "enlace": "a[href$='.pdf']",
+        "web": "https://www.diputaciondezamora.es/opencms/servicios/BOP/bop/index.html",
+    },
+    {
+        # El cortafuegos responde vacío en /botha/inicio/, pero esta página sí funciona.
+        "provincia": "Álava",
+        "boletin": "BOTHA Álava",
+        "tipo": "html",
+        "url": "https://www.araba.eus/botha/Inicio/SGBO5001.aspx?Idi=es",
+        "item": "span[id$=lblAnuResumen]",
+        "web": "https://www.araba.eus/botha/",
+    },
+    # ---- Sin feed: se busca en la página de sumario entera ------------------
+    {
+        # Solo el boletín del día (portada). La consulta por fecha (POST a
+        # inc/xhr.php) y las páginas de cada anuncio están tras Cloudflare y
+        # devuelven 403 a los scripts: se usa el resumen de la portada y no se
+        # abren los anuncios (en el navegador los enlaces sí funcionan).
+        "provincia": "Málaga",
+        "boletin": "BOP Málaga",
+        "tipo": "html",
+        "url": "https://www.bopmalaga.es/",
+        "item": "p.vista_edicto",
+        "leer_texto": False,
+        "web": "https://www.bopmalaga.es/",
+    },
+    {
+        "provincia": "Cádiz",
+        "boletin": "BOP Cádiz",
+        "tipo": "html",
+        "url": "https://www.bopcadiz.es/",
+        "pagina_entera": True,
+        "pdf_patron": r"\.boletines_pdf/.*/BOP\d+",
+        "web": "https://www.bopcadiz.es/",
+    },
+    {
+        "provincia": "Castellón",
+        "boletin": "BOP Castellón",
+        "tipo": "html",
+        "url": "https://bop.dipcas.es/PortalBOP/",
+        "item": "span.titulo4",
+        "enlace_siguiente": r"descargarAnuncio",
+        "web": "https://bop.dipcas.es/PortalBOP/",
+    },
+    {
+        "provincia": "Zaragoza",
+        "boletin": "BOP Zaragoza",
+        "tipo": "html",
+        "url": "https://bop.dpz.es/BOPZ/",
+        "encoding": "iso-8859-1",
+        "pagina_entera": True,
+        "pdf_patron": r"^$",
+        "web": "https://bop.dpz.es/BOPZ/",
+    },
+    {
+        "provincia": "Albacete",
+        "boletin": "BOP Albacete",
+        "tipo": "html",
+        "url": "https://bop.dipualba.es/",
+        "item": "#resultadosbusquedabop",
+        "pagina_entera": True,
+        "pdf_patron": r"descargararchivopaginaBOP",
+        "web": "https://bop.dipualba.es/",
+    },
+    {
+        "provincia": "Lugo",
+        "boletin": "BOP Lugo",
+        "tipo": "html",
+        "url": "https://deputacionlugo.gal/es/boletin-oficial-da-provincia-de-lugo/ultimo-bop",
+        "pagina_entera": True,
+        "pdf_patron": r"inline-files/\d{2}-\d{2}-\d{4}\.pdf",
+        "web": "https://deputacionlugo.gal/es/boletin-oficial-da-provincia-de-lugo/ultimo-bop",
+    },
+    {
+        "provincia": "Las Palmas",
+        "boletin": "BOP Las Palmas",
+        "tipo": "html",
+        "url": "https://www.boplaspalmas.net/nbop2/sumario.php?codigopub=1&fecha_mas_reciente={0:%Y-%m-%d}",
+        "pagina_entera": True,
+        "web": "https://www.boplaspalmas.net/",
+    },
+    {
+        "provincia": "Santa Cruz de Tenerife",
+        "boletin": "BOP Santa Cruz de Tenerife",
+        "tipo": "html",
+        "url": "https://www.bopsantacruzdetenerife.es/bopsc2/sumario.php?codigopub=1&fecha_mas_reciente={0:%Y-%m-%d}",
+        "pagina_entera": True,
+        "web": "https://www.bopsantacruzdetenerife.es/",
+    },
+    # ---- Sin feed: PDF del boletín completo de cada día ---------------------
+    {
+        # La lista HTML solo enseña 25 anuncios por página (con paginación JSF);
+        # el PDF completo del día es más fiable.
+        "provincia": "Valencia",
+        "boletin": "BOP Valencia",
+        "tipo": "pdf_dia",
+        "url": "https://bop.dival.es/bop/downloads?boletinFecha={0:%d/%m/%Y}&lang=es",
+        "web": "https://bop.dival.es/bop/?lang=es",
+    },
 ]
 
-# Boletines sin feed ni API utilizable (comprobado el 01/12/2026).
-SIN_FEED = {
-    "Solo HTML o PDF": [
-        "A Coruña", "Álava", "Albacete", "Almería", "Cáceres", "Cádiz", "Castellón",
-        "Ciudad Real", "Córdoba", "Gipuzkoa", "Girona", "Granada", "Huelva", "Huesca",
-        "Jaén", "León", "Lleida", "Málaga", "Las Palmas", "Pontevedra", "Salamanca",
-        "Santa Cruz de Tenerife", "Segovia", "Sevilla", "Teruel", "Toledo", "Valencia",
-        "Zamora", "Zaragoza", "Asturias", "Navarra", "La Rioja", "Ceuta",
-    ],
-    "Bloquean el acceso automático": ["Alicante (403)", "Tarragona (certificado TLS)"],
-    "Portal no localizado": ["Burgos", "Cuenca", "Lugo"],
-    "Feed vacío": ["Soria"],
+# Boletines en castellano que todavía no se leen (comprobado el 01/12/2026).
+NO_LEIDOS = {
+    "Bloqueados": {
+        "Almería": "todo dipalme.org responde con un desafío anti-bots (JavaScript + CAPTCHA)",
+        "Ciudad Real": "certificado TLS incompleto en bop.dipucr.es; no se desactiva la verificación",
+        "Guadalajara": "su feed pesa ~50 MB y el cortafuegos bloquea la IP (desactivado arriba)",
+        "Melilla": "los enlaces de su feed devuelven 404 (desactivado arriba)",
+    },
+    "Se pueden leer, pero hace falta más trabajo": {
+        "Alicante": "solo el PDF completo; su URL lleva el nº de boletín, que hay que deducir "
+                    "(pdftotal/{YYYY}/{MM}/{DD}_{numero}/bop.pdf)",
+        "León": "API POST con ~125 parámetros (plataforma SAGA); admite búsqueda de texto",
+        "Navarra": "sumario por nº de boletín, que hay que recorrer (puede haber extraordinarios)",
+        "Segovia": "Liferay: búsqueda por fecha -> articleId -> PDF completo",
+        "Cuenca": "Liferay: búsqueda por fecha -> articleId -> lista de anuncios",
+        "Ceuta": "solo PDF completo, en una categoría que cambia cada mes",
+    },
 }
+
+# Excluidos a propósito porque publican en catalán. Barcelona tiene un feed
+# que funciona: https://bop.diba.cat/dades-obertes/butlleti-del-dia/feed
+# (el asunto va en el resumen y el servidor es lento; timeout 120 s).
+EXCLUIDOS_CATALAN = ["Barcelona", "Girona", "Lleida", "Tarragona"]

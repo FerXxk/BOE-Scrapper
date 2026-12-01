@@ -13,8 +13,8 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
           │ días · palabras · secciones · provincias │
           └──────────────────┬───────────────────────┘
                              │
-   BOE (API datos abiertos)  │   BOP (feeds RSS/Atom)
-   sumario de cada día ──────┼────── últimos anuncios
+   BOE (API datos abiertos)  │   38 BOP (RSS, APIs, HTML, PDF)
+   sumario de cada día ──────┼────── anuncios de cada día
                              ▼
                1. ¿Coincide el título o el resumen?  ──sí──┐
                              │ no                          │
@@ -28,7 +28,7 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
 ```
 
 1. **BOE.** Descarga el sumario de cada día con la [API de datos abiertos del BOE](https://www.boe.es/datosabiertos/), que es pública y no necesita clave. Revisa las secciones que configures y busca tus palabras en el título de cada disposición. En la sección *II.B Oposiciones y concursos*, los anuncios de ayuntamientos, diputaciones y comunidades autónomas tienen títulos genéricos, así que abre su texto completo y busca dentro.
-2. **BOP.** Lee los feeds RSS/Atom de los boletines provinciales y autonómicos que aparecen en `fuentes_bop.py`. Busca primero en el título y el resumen. Si no hay coincidencia pero el anuncio parece relevante (por ejemplo, contiene "convocatoria", "plaza", "bases"…), abre la página o el PDF y busca en el texto.
+2. **BOP.** Lee los boletines provinciales y autonómicos de `fuentes_bop.py`, cada uno como se pueda: su feed RSS, la API interna de su web, la lista de anuncios en HTML o el PDF completo del día. Busca primero en el título y el resumen. Si no hay coincidencia pero el anuncio parece relevante (por ejemplo, contiene "convocatoria", "plaza", "bases"…), abre la página o el PDF y busca en el texto.
 3. **Filtro.** No distingue mayúsculas ni tildes: `extincion` encuentra *Extinción*. Las palabras de `EXCLUIR` descartan falsos positivos.
 4. **Sin repeticiones.** Lo que ya te ha avisado se guarda en `data/vistos.json`, así que cada ejecución solo muestra novedades.
 5. **Salida.** Genera un informe HTML en `informes/`, agrupado por boletín, con el enlace, el PDF y el trozo de texto donde aparece la palabra. Si algún boletín falla, lo indica al final del informe.
@@ -125,38 +125,60 @@ python main.py --dias 3
 
 ```
 config.py          ← lo que tienes que tocar
-fuentes_bop.py     ← lista de feeds de boletines provinciales
+fuentes_bop.py     ← boletines provinciales: dirección y cómo leer cada uno
 main.py            ← punto de entrada y opciones de línea de comandos
 buscador/
   boe.py           ← lectura del sumario del BOE
-  bop.py           ← lectura de feeds RSS/Atom de los BOP
+  bop.py           ← lectura de los BOP (feeds, HTML, JSON, PDF)
   comun.py         ← HTTP, extracción de texto (HTML/PDF) y filtro de palabras
   informe.py       ← informe HTML
 ```
 
 ## Boletines provinciales soportados
 
-Comprobado el 01/12/2026: solo **13 de los 52** boletines (50 provincias más Ceuta y Melilla) tienen un feed o una API que se pueda leer. 11 están activos:
+Comprobado el 01/12/2026. De los 52 boletines (50 provincias más Ceuta y Melilla) se excluyen los cuatro en catalán (Barcelona, Girona, Lleida y Tarragona). De los 48 restantes, **38 se leen**:
 
-| Boletín | Cómo se lee |
+| Cómo se lee | Boletines |
 |---|---|
-| BOP Badajoz, BORM Murcia, BOP Valladolid | Feed con un elemento por anuncio y título descriptivo |
-| BOP Barcelona, BOB Bizkaia, BOP Ávila, BOCM Madrid | Feed por anuncio; el asunto va en el resumen (Barcelona, en catalán) |
-| BOC Cantabria | Feed de la sección "Oposiciones y Concursos" |
-| BOP Ourense | API JSON del portal (sin documentar) |
-| BOP Palencia, BOIB Illes Balears | Feed de boletines completos: se abren sus PDF y se busca dentro |
+| Feed RSS/Atom por anuncio | Badajoz, Murcia, Valladolid, Bizkaia, Ávila, Madrid (BOCM), Cantabria (solo oposiciones) |
+| API JSON de su web | Ourense, Huelva, Cáceres (trae el texto completo de cada anuncio) |
+| Lista de anuncios en HTML, por fecha | Sevilla, Granada, Huesca, Córdoba, Jaén, Toledo, Salamanca, Soria, Burgos, Asturias, La Rioja, Gipuzkoa, A Coruña, Pontevedra |
+| Lista en HTML, solo el último boletín | Teruel, Zamora, Álava, Málaga, Castellón |
+| Página de sumario completa (se busca en su texto) | Cádiz, Zaragoza, Albacete, Lugo, Las Palmas, Santa Cruz de Tenerife |
+| Boletín completo en PDF | Valencia (PDF del día), Palencia e Illes Balears (feed de boletines → sus PDF) |
 
-Desactivados: **Guadalajara** (su feed pesa unos 50 MB y bloquea la IP tras unas pocas descargas) y **Melilla** (los enlaces de su feed devuelven 404).
+Los marcados como **"solo el último boletín"** y **"página de sumario"** sin fecha solo enseñan el boletín del día: para no perder ninguno, hay que ejecutar el script a diario.
 
-Sin feed ni API: el resto, entre ellos Sevilla, Málaga, Cádiz, Valencia, Zaragoza, Asturias y Navarra. La lista completa, con el motivo de cada uno, está en `SIN_FEED`, en [`fuentes_bop.py`](fuentes_bop.py).
+**No se leen (10):**
+- *Bloqueados:* Almería (sistema anti-bots con CAPTCHA), Ciudad Real (certificado TLS incompleto), Guadalajara (bloquea la IP) y Melilla (enlaces rotos).
+- *Posibles, con más trabajo:* Alicante, León, Navarra, Segovia, Cuenca y Ceuta.
 
-Con las palabras del ejemplo, una ejecución de 3 días tarda unos 45 segundos.
+El detalle de cada uno está en `NO_LEIDOS`, en [`fuentes_bop.py`](fuentes_bop.py).
+
+Con las palabras del ejemplo, una ejecución de 3 días tarda unos 3 minutos. Casi todo ese tiempo se va en Córdoba y Jaén, porque se abren los PDF de los anuncios de empleo que no dicen de qué plaza son.
+
+### Añadir un boletín
+
+Si un boletín tiene una página con la lista de anuncios de cada día, normalmente basta con añadir una entrada en `fuentes_bop.py` con la URL y unos selectores CSS. Por ejemplo, Toledo:
+
+```python
+{
+    "provincia": "Toledo",
+    "boletin": "BOP Toledo",
+    "tipo": "html",
+    "url": "https://bop.diputoledo.es/webEbop/ebopResumen.jsp?publication_date={0:%d/%m/%Y}&publication_date_to={0:%d/%m/%Y}",
+    "item": "div.announce",                              # cada anuncio
+    "titulo": "li:-soup-contains('Resumen/Asunto')",     # dónde está el título
+    "enlace": "a[href^=DocGet]",                         # enlace al PDF
+},
+```
 
 ## Limitaciones
 
-- No todos los BOP tienen RSS o API. Los que no tienen no se pueden leer (en `fuentes_bop.py` se indica cuáles y por qué).
-- Si un boletín publica en catalán, gallego o euskera, añade las palabras en ese idioma (el ejemplo ya incluye "bomber", "extinció d'incendis" y "suhiltzaile").
-- En los boletines completos (Palencia, BOIB), el resultado enlaza al PDF del boletín o de la sección, no al anuncio concreto.
+- Las webs de los boletines cambian: si un portal se rediseña, su entrada en `fuentes_bop.py` dejará de funcionar y aparecerá al final del informe como "no se pudo leer" o con 0 anuncios.
+- Varios boletines publican en gallego o euskera (A Coruña, Pontevedra, Lugo, el País Vasco): añade las palabras en ese idioma. El ejemplo ya incluye "bombeiro", "emerxencias" y "suhiltzaile".
+- En los boletines leídos como PDF completo o página de sumario (Valencia, Palencia, BOIB, Cádiz, Zaragoza…), el resultado enlaza al boletín entero, no al anuncio concreto.
+- Málaga: los anuncios están tras Cloudflare, así que solo se busca en su resumen de la portada (los enlaces sí funcionan en el navegador).
 - Algunos boletines solo publican PDF escaneados. Sin texto, no se puede buscar dentro.
 - El BOE solo publica un extracto de las convocatorias locales; las bases completas están en el BOP o en el boletín autonómico. Comprueba siempre plazos y requisitos en el boletín original.
 - Los feeds de los BOP solo muestran los últimos anuncios. Si revisas muchos días hacia atrás, en los boletines con mucho volumen pueden faltar los más antiguos.
