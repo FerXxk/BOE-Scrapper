@@ -1,131 +1,174 @@
 # BOE-Scrapper
 
-> Alertas por palabras clave sobre el BOE y los boletines provinciales, pensadas para quien prepara oposiciones.
+[![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](docs/INSTALACION.md)
+[![Docker](https://img.shields.io/badge/docker-listo-2496ED?logo=docker&logoColor=white)](docs/INSTALACION.md)
+[![Boletines](https://img.shields.io/badge/boletines-BOE%20%2B%2037%20BOP-b3261e)](docs/BOLETINES.md)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-green)](LICENSE)
 
-Cada día revisa el **BOE** y **37 boletines provinciales (BOP)**, se queda con lo que coincide con tus palabras y te deja un informe HTML que responde a tres preguntas: qué ha salido, en qué fase está cada proceso y qué tienes que hacer.
+Alertas diarias del BOE y de los boletines provinciales para quien prepara oposiciones: qué ha salido, en qué fase está cada proceso y hasta cuándo puedes presentarte.
 
-El repositorio viene configurado para **oposiciones de bombero**, pero sirve para cualquier tema: policía local, una normativa sectorial, subvenciones… Solo hay que cambiar las palabras en `config.py`.
+<p align="center">
+  <img src="docs/img/informe.jpg" alt="Informe del día: cambios en el temario, plazos de solicitud abiertos y seguimiento de convocatorias" width="760">
+</p>
+<p align="center"><i>Informe real del 23 al 27 de noviembre de 2026, con la configuración del repositorio (oposiciones de bombero).</i></p>
 
-## Qué hace
+## Lo más destacado
 
-- **Busca dentro del texto, no solo en el título.** En el BOE, las convocatorias locales tienen títulos genéricos (*"…referente a la convocatoria para proveer varias plazas"*). El script abre esos anuncios y busca dentro.
-- **Lee los boletines provinciales**, donde se publican las bases completas: con feeds RSS, APIs ocultas de cada web, páginas HTML o el PDF del día.
-- **Clasifica cada resultado** por fase del proceso: plazo abierto, bases, admitidos, examen, resultados…
-- **Saca los datos clave:** número de plazas, categoría, sistema de acceso, **fecha límite de solicitud** y fecha de examen.
-- **Oculta lo que no sirve** a quien se presenta desde fuera: promoción interna, libre designación y traslados.
-- **Sigue cada convocatoria** a lo largo del tiempo, desde las bases hasta el nombramiento, con el siguiente paso esperado.
-- **Avisa si cambia una ley de tu temario**, con enlace al texto vigente, y de las que están derogadas.
+- Revisa el **BOE** y **37 boletines provinciales** cada día, con un lector distinto para cada web: RSS, APIs internas, páginas HTML o PDF.
+- **Busca dentro del texto** de los anuncios con título genérico, que es donde las alertas del BOE no llegan.
+- Clasifica cada resultado por **fase del proceso**: plazo abierto, bases, admitidos, examen, resultados…
+- Calcula la **fecha límite de solicitud** y detecta la **fecha de examen**.
+- **Oculta** la promoción interna, la libre designación y los traslados, que no sirven a quien se presenta desde fuera.
+- **Sigue cada convocatoria** de las bases al nombramiento y te dice el siguiente paso esperado.
+- **Avisa si cambia una ley de tu temario** o si está derogada.
+- Sin IA ni claves de API: solo fuentes públicas y reglas sobre el texto.
+- Configurado para bomberos, pero vale para **cualquier tema** cambiando las palabras de `config.py`.
 
-## Ejemplo
+## Instalación
 
-Extracto (recortado) de ejecuciones reales de finales de noviembre de 2026, con el `config.py` del repositorio:
-
-```text
-[Cambio en el temario] RD 2267/2004, seguridad contra incendios en establecimientos industriales:
-    Esta norma está DEROGADA. Última referencia: SE DEROGA … por Real Decreto 164/2025
-[Plazo de solicitud abierto] [BOE 24/11/2026] Resolución … del Ayuntamiento de La Oliva (Las Palmas) …
-    → 5 Bombero/a-conductor/a (Acceso libre) + 5 Cabo (Promoción interna) + 1 Sargento (Promoción interna)
-      · solicitudes hasta 23/12/2026
-[Admitidos y excluidos] [BOP Toledo 01/12/2026] … 8 plazas de Bombero-Conductor del Ayuntamiento de Toledo
-    → Bombero/a-conductor/a · 8 plaza(s) · Acceso libre · examen 12/12/2026
-[Admitidos y excluidos] [BOP Jaén 01/12/2026] … Consorcio SPEIS Sierra de Cazorla … dos plazas … Bombera/o
-    → Bombero/a · 2 plaza(s) · Acceso libre
-13 novedad(es) (y 7 ocultada(s) por su sistema de acceso). Informe: informes/bomberos-20261201-1452.html
-```
-
-El informe HTML ordena lo mismo con cajas arriba para los **cambios en el temario**, los **plazos abiertos** (por fecha límite) y los **próximos exámenes**.
-
-## Inicio rápido
-
-Necesitas [Docker](https://www.docker.com/). Desde la carpeta del proyecto:
+Necesitas [Docker](https://www.docker.com/).
 
 ```bash
+git clone <repo-url>
+cd BOE-Scrapper
 docker build -t boe-scrapper .
+```
+
+Para ejecutarlo:
+
+```bash
+# En macOS y Linux
 docker run --rm -v "$PWD/informes:/app/informes" -v "$PWD/data:/app/data" boe-scrapper
 ```
 
-En PowerShell, usa `${PWD}` en lugar de `$PWD`. El informe aparece en `informes/`.
+```powershell
+# En Windows (PowerShell)
+docker run --rm -v "${PWD}/informes:/app/informes" -v "${PWD}/data:/app/data" boe-scrapper
+```
 
-Más opciones, uso sin Docker y cómo programarlo cada día: [docs/INSTALACION.md](docs/INSTALACION.md).
+El informe aparece en `informes/`. Para usarlo sin Docker, ver las opciones y programarlo cada día, consulta la [guía de instalación](docs/INSTALACION.md).
 
-## Qué genera
+## Funciones
 
-| Archivo | Contenido |
-|---|---|
-| `informes/bomberos-AAAAMMDD-HHMM.html` | Informe de la ejecución, agrupado por fase |
-| `informes/convocatorias.html` | Todas las convocatorias en seguimiento, con su línea de tiempo |
-| `informes/temario.html` | Estado de cada ley del temario: texto vigente y últimas modificaciones |
-| `data/vistos.json` | Lo ya avisado, para no repetirlo |
-| `data/convocatorias.json` | Historia de cada convocatoria |
-| `data/temario.json` | Modificaciones conocidas de cada ley del temario |
+### Buscar en el BOE y en los boletines provinciales
 
-Monta siempre la carpeta `data/` como volumen: sin ella, cada ejecución empieza de cero.
+Las convocatorias locales salen en el BOE con títulos genéricos, y sus bases completas están en el boletín de la provincia. El script lee los dos y abre el texto cuando el título no basta.
+
+```console
+$ docker run --rm boe-scrapper --hasta 2026-11-27 --dias 5 --solo-boe
+BOE 24/11/2026: 78 disposiciones revisadas, 3 coincidencias.
+BOE 25/11/2026: 61 disposiciones revisadas, 1 coincidencias.
+…
+[Plazo de solicitud abierto] [BOE 25/11/2026] Resolución de 18 de noviembre de 2026, de la Diputación
+Provincial de Granada, Organismo Autónomo Agencia Provincial de Extinción de Incendios, referente a la c…
+    → Bombero/a · 9 plaza(s) · Acceso libre · solicitudes hasta 10/12/2026
+```
+
+En esa semana salieron seis convocatorias, y solo una se habría encontrado por el título. Qué boletines se leen y cómo: [docs/BOLETINES.md](docs/BOLETINES.md).
+
+### Fase, plazas y fecha límite
+
+Cada resultado lleva su fase, sus plazas por categoría y sistema de acceso, la fecha límite de solicitud y la fecha de examen si aparece en el texto.
+
+```console
+[Plazo de solicitud abierto] [BOE 24/11/2026] … Ayuntamiento de La Oliva (Las Palmas) …
+    → 5 Bombero/a-conductor/a (Acceso libre) + 5 Cabo (Promoción interna) + 1 Sargento (Promoción interna)
+      · solicitudes hasta 23/12/2026
+[Admitidos y excluidos] [BOP Toledo 01/12/2026] … 8 plazas de Bombero-Conductor del Ayuntamiento de Toledo …
+    → Bombero/a-conductor/a · 8 plaza(s) · Acceso libre · examen 12/12/2026
+```
+
+Lo que no sirve a quien se presenta desde fuera, como la promoción interna, va plegado al final del informe. Más detalles en [docs/OPOSITORES.md](docs/OPOSITORES.md).
+
+### Seguimiento de cada convocatoria
+
+Los anuncios del mismo organismo y categoría se juntan en una línea de tiempo que se guarda entre ejecuciones, aunque salgan en boletines distintos.
+
+```console
+Concello de Santiago de Compostela — Bombero/a-conductor/a
+  02/11  Bases / convocatoria          (BOP A Coruña)
+  24/11  Plazo de solicitud abierto    (BOE)  → solicitudes hasta el 23/12
+  20/01  Admitidos y excluidos         (BOP A Coruña)
+  Siguiente paso esperado: lista definitiva de admitidos / fecha del examen
+```
+
+_Ejemplo de la prueba del seguimiento, con anuncios simulados._ Todas las convocatorias en seguimiento están en `informes/convocatorias.html`. Ver [docs/OPOSITORES.md](docs/OPOSITORES.md#seguimiento-de-cada-convocatoria).
+
+### Cambios en el temario
+
+Pon en `config.py` las leyes de tu temario. El script avisa cuando el BOE publica una norma que las modifica, con el artículo afectado y el enlace al texto vigente, y también si alguna está derogada.
+
+```console
+[Cambio en el temario] RD 2267/2004, seguridad contra incendios en establecimientos industriales:
+    Esta norma está DEROGADA. Última referencia: SE DEROGA, con efectos desde el 10 de mayo de 2025,
+    por Real Decreto 164/2025, de 4 de marzo (legislación consolidada)
+```
+
+El estado de cada ley está en `informes/temario.html`. Ver [docs/OPOSITORES.md](docs/OPOSITORES.md#aviso-de-cambios-en-el-temario).
 
 ## Cómo funciona
 
-```text
- BOE (API de datos abiertos)          37 BOP (RSS, APIs, HTML, PDF)
-             │                                     │
-             └──────────────┬──────────────────────┘
-                            ▼
-   ¿Coincide el título?  ── no ──▶  ¿Parece empleo público? ── sí ──▶ abre el texto y busca
-                            │
-                            ▼
-   Análisis: fase · plazas · sistema · plazo · examen · organismo
-                            ▼
-   Oculta sistemas que no interesan  ·  Seguimiento por convocatoria
-                            ▼
-   Cambios en las leyes del temario (BOE del día + legislación consolidada)
-                            ▼
-   Informe del día  +  convocatorias.html  +  temario.html
+```mermaid
+flowchart TD
+    BOE["BOE<br/>API de datos abiertos"] --> T1
+    BOP["37 boletines provinciales<br/>RSS · APIs · HTML · PDF"] --> T1
+    T1{"¿Coinciden el título<br/>o el resumen?"} -- sí --> AN
+    T1 -- no --> T2{"¿Parece un anuncio<br/>de empleo público?"}
+    T2 -- sí --> TX["Abre el texto<br/>(HTML o PDF) y busca"]
+    TX -- coincide --> AN
+    AN["Análisis<br/>fase · plazas · sistema · plazo · examen"] --> OC["Oculta promoción interna,<br/>libre designación y traslados"]
+    OC --> SG["Seguimiento por convocatoria<br/>data/convocatorias.json"]
+    LEY["Leyes del temario<br/>BOE del día + legislación consolidada"] --> INF
+    SG --> INF[["Informe del día<br/>convocatorias.html · temario.html"]]
 ```
-
-Todo funciona con reglas sobre el texto, sin IA ni claves de API. Solo usa fuentes públicas.
 
 ## Documentación
 
-| Guía | Para qué |
+| Guía | Contenido |
 |---|---|
-| [Instalación y uso](docs/INSTALACION.md) | Docker, Python, opciones de línea de comandos y ejecución diaria |
-| [Configuración](docs/CONFIGURACION.md) | Palabras clave, zonas, sistemas ocultos, temario y ejemplos para otros temas |
-| [Funciones para opositores](docs/OPOSITORES.md) | Fases, plazos, seguimiento de convocatorias y aviso de cambios en el temario |
-| [Boletines provinciales](docs/BOLETINES.md) | Qué boletines se leen, cuáles no y cómo añadir uno nuevo |
+| [Instalación y uso](docs/INSTALACION.md) | Docker o Python, opciones de línea de comandos, ejecución diaria |
+| [Configuración](docs/CONFIGURACION.md) | Palabras clave, zonas, sistemas ocultos, temario, ejemplos para otros temas |
+| [Funciones para opositores](docs/OPOSITORES.md) | Fases, plazos, seguimiento de convocatorias, cambios en el temario |
+| [Boletines provinciales](docs/BOLETINES.md) | Qué boletines se leen, cuáles no y cómo añadir uno |
 
-## Estructura
+## Preguntas frecuentes
 
-```text
-config.py            Lo que tienes que tocar: palabras, zonas, temario…
-fuentes_bop.py       Cada boletín provincial y cómo se lee
-main.py              Punto de entrada y opciones de línea de comandos
-buscador/
-  boe.py             Sumario diario del BOE
-  bop.py             Lectores de boletines provinciales (feed, HTML, JSON, PDF)
-  analisis.py        Fase, plazas, sistema, plazo, examen y organismo
-  seguimiento.py     Línea de tiempo de cada convocatoria
-  temario.py         Cambios en las leyes del temario
-  informe.py         Informe HTML
-  comun.py           HTTP, texto de HTML y PDF, filtro de palabras
-docs/                Guías detalladas
+#### ¿Necesito alguna clave o cuenta?
+
+No. Usa la API de datos abiertos del BOE y las webs públicas de los boletines. No usa IA ni servicios de pago.
+
+#### ¿Sirve para otras oposiciones?
+
+Sí. Cambia `TEMA`, las palabras clave y el `TEMARIO` en `config.py`. En la [guía de configuración](docs/CONFIGURACION.md#ejemplos-para-otros-temas) hay ejemplos.
+
+#### ¿Por qué no lee Galicia ni el País Vasco?
+
+En sus oposiciones se suele exigir o puntuar el gallego o el euskera. Se pueden activar quitándolas de `EXCLUIR_COMUNIDADES`. Los boletines de Cataluña no están incluidos.
+
+#### ¿Cada cuánto hay que ejecutarlo?
+
+Una vez al día, de lunes a sábado. Algunos boletines solo enseñan el último número.
+
+#### ¿Las fechas límite son exactas?
+
+Son aproximadas: descuentan fines de semana y festivos nacionales, pero no los autonómicos ni los locales. Comprueba siempre el boletín original.
+
+#### ¿Qué pasa si la web de un boletín cambia?
+
+Su lector puede dejar de funcionar. El informe indica al final los boletines que no se han podido leer. Cada lector es una entrada en `fuentes_bop.py`.
+
+## Contribuir
+
+Las mejoras son bienvenidas, sobre todo lectores para los boletines que aún no se leen y correcciones cuando una web cambia. Antes de proponer un cambio, pruébalo con:
+
+```bash
+docker run --rm boe-scrapper --solo-bop --no-guardar -v
 ```
 
-## Tecnología
+## Agradecimientos
 
-| Pieza | Uso |
-|---|---|
-| Python 3.12 (imagen `python:3.12-slim`) | Lenguaje |
-| `requests` | Descargas, con reintentos |
-| `feedparser` | Feeds RSS y Atom |
-| `beautifulsoup4` | Páginas HTML con selectores CSS |
-| `pypdf` | Texto de los PDF |
-| Docker | Ejecución sin instalar nada más |
-
-## Limitaciones
-
-- **Fechas límite aproximadas:** no descuentan festivos autonómicos ni locales. Comprueba siempre el boletín original.
-- **Boletines que no se leen:** 4 están bloqueados para scripts (Almería, Ciudad Real, Guadalajara, Melilla). Galicia y el País Vasco están excluidos por defecto, por el requisito de idioma. Ver [docs/BOLETINES.md](docs/BOLETINES.md).
-- **Webs que cambian:** si un portal se rediseña, su lector puede dejar de funcionar. El informe lo indica al final.
-- **Hay que ejecutarlo a diario:** algunos boletines solo muestran el último número.
+Este proyecto se apoya en los [datos abiertos del BOE](https://www.boe.es/datosabiertos/), incluida su API de legislación consolidada, y en las webs públicas de las diputaciones y comunidades autónomas que publican sus boletines.
 
 ## Licencia
 
-_No se ha especificado una licencia._
+Publicado bajo la [licencia MIT](LICENSE).
