@@ -13,7 +13,7 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
           │ días · palabras · secciones · provincias │
           └──────────────────┬───────────────────────┘
                              │
-   BOE (API datos abiertos)  │   38 BOP (RSS, APIs, HTML, PDF)
+   BOE (API datos abiertos)  │   44 BOP (RSS, APIs, HTML, PDF)
    sumario de cada día ──────┼────── anuncios de cada día
                              ▼
                1. ¿Coincide el título o el resumen?  ──sí──┐
@@ -136,26 +136,23 @@ buscador/
 
 ## Boletines provinciales soportados
 
-Comprobado el 01/12/2026. De los 52 boletines (50 provincias más Ceuta y Melilla) se excluyen los cuatro en catalán (Barcelona, Girona, Lleida y Tarragona). De los 48 restantes, **38 se leen**:
+Comprobado el 01/12/2026. De los 52 boletines (50 provincias más Ceuta y Melilla) se excluyen los cuatro en catalán (Barcelona, Girona, Lleida y Tarragona). De los 48 restantes, **44 se leen**:
 
 | Cómo se lee | Boletines |
 |---|---|
 | Feed RSS/Atom por anuncio | Badajoz, Murcia, Valladolid, Bizkaia, Ávila, Madrid (BOCM), Cantabria (solo oposiciones) |
-| API JSON de su web | Ourense, Huelva, Cáceres (trae el texto completo de cada anuncio) |
-| Lista de anuncios en HTML, por fecha | Sevilla, Granada, Huesca, Córdoba, Jaén, Toledo, Salamanca, Soria, Burgos, Asturias, La Rioja, Gipuzkoa, A Coruña, Pontevedra |
+| API de su web | Ourense, Huelva, Cáceres (trae el texto completo de cada anuncio), León (buscador AJAX) |
+| Lista de anuncios en HTML, por fecha | Sevilla, Granada, Huesca, Córdoba, Jaén, Toledo, Salamanca, Soria, Burgos, Asturias, La Rioja, Gipuzkoa, A Coruña, Pontevedra, Cuenca |
+| Lista en HTML, por nº de boletín | Navarra (los 3 últimos, para no perder los extraordinarios) |
 | Lista en HTML, solo el último boletín | Teruel, Zamora, Álava, Málaga, Castellón |
 | Página de sumario completa (se busca en su texto) | Cádiz, Zaragoza, Albacete, Lugo, Las Palmas, Santa Cruz de Tenerife |
-| Boletín completo en PDF | Valencia (PDF del día), Palencia e Illes Balears (feed de boletines → sus PDF) |
+| Boletín completo en PDF | Valencia, Alicante (se deduce el nº de boletín), Segovia, Ceuta, Palencia e Illes Balears |
 
 Los marcados como **"solo el último boletín"** y **"página de sumario"** sin fecha solo enseñan el boletín del día: para no perder ninguno, hay que ejecutar el script a diario.
 
-**No se leen (10):**
-- *Bloqueados:* Almería (sistema anti-bots con CAPTCHA), Ciudad Real (certificado TLS incompleto), Guadalajara (bloquea la IP) y Melilla (enlaces rotos).
-- *Posibles, con más trabajo:* Alicante, León, Navarra, Segovia, Cuenca y Ceuta.
+**No se leen (4):** Almería (sistema anti-bots con CAPTCHA), Ciudad Real (certificado TLS incompleto; no se desactiva la verificación), Guadalajara (bloquea la IP) y Melilla (los enlaces de su feed están rotos). El detalle está en `NO_LEIDOS`, en [`fuentes_bop.py`](fuentes_bop.py).
 
-El detalle de cada uno está en `NO_LEIDOS`, en [`fuentes_bop.py`](fuentes_bop.py).
-
-Con las palabras del ejemplo, una ejecución de 3 días tarda unos 3 minutos. Casi todo ese tiempo se va en Córdoba y Jaén, porque se abren los PDF de los anuncios de empleo que no dicen de qué plaza son.
+Con las palabras del ejemplo, una ejecución de 3 días tarda unos 2-3 minutos. Casi todo ese tiempo se va en abrir los PDF de los anuncios de empleo que no dicen de qué plaza son (sobre todo Córdoba y Jaén) y los boletines completos.
 
 ### Añadir un boletín
 
@@ -177,7 +174,9 @@ Si un boletín tiene una página con la lista de anuncios de cada día, normalme
 
 - Las webs de los boletines cambian: si un portal se rediseña, su entrada en `fuentes_bop.py` dejará de funcionar y aparecerá al final del informe como "no se pudo leer" o con 0 anuncios.
 - Varios boletines publican en gallego o euskera (A Coruña, Pontevedra, Lugo, el País Vasco): añade las palabras en ese idioma. El ejemplo ya incluye "bombeiro", "emerxencias" y "suhiltzaile".
-- En los boletines leídos como PDF completo o página de sumario (Valencia, Palencia, BOIB, Cádiz, Zaragoza…), el resultado enlaza al boletín entero, no al anuncio concreto.
+- En los boletines leídos como PDF completo o página de sumario (Valencia, Alicante, Segovia, Ceuta, Palencia, BOIB, Cádiz, Zaragoza…), el resultado enlaza al boletín entero, no al anuncio concreto.
+- Ceuta: si un mismo día sale un boletín ordinario y uno extraordinario, solo se lee el primero de la lista.
+- Alicante: el nº de boletín se estima por los días laborables del año y se comprueba; si algún año hay muchos más festivos de lo normal, habría que ajustar la estimación en `buscador/bop.py`.
 - Málaga: los anuncios están tras Cloudflare, así que solo se busca en su resumen de la portada (los enlaces sí funcionan en el navegador).
 - Algunos boletines solo publican PDF escaneados. Sin texto, no se puede buscar dentro.
 - El BOE solo publica un extracto de las convocatorias locales; las bases completas están en el BOP o en el boletín autonómico. Comprueba siempre plazos y requisitos en el boletín original.

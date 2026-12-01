@@ -2,8 +2,8 @@
 Boletines provinciales y autonómicos que se pueden leer automáticamente.
 
 Verificado el 01/12/2026 sobre los 48 boletines en castellano (50 provincias
-más Ceuta y Melilla, sin los cuatro catalanes): 38 activos. Lo que queda sin
-leer y por qué está en NO_LEIDOS, al final.
+más Ceuta y Melilla, sin los cuatro catalanes): 44 activos. Los 4 que no se
+pueden leer y por qué están en NO_LEIDOS, al final.
 
 Campos comunes:
   provincia          nombre de la provincia (para PROVINCIAS en config.py)
@@ -15,6 +15,8 @@ Campos comunes:
                      "html"     página con la lista de anuncios (selectores CSS)
                      "json"     API JSON con la lista de anuncios
                      "pdf_dia"  PDF del boletín completo de cada día
+                     "pdf_numerado"  PDF completo con el nº de boletín en la URL (Alicante)
+                     "saga"     buscador AJAX de la plataforma SAGA (León)
                      "ourense"  API JSON propia del BOP de Ourense
   metodo / datos     "POST" y el formulario a enviar (admite la fecha)
   cabeceras          cabeceras HTTP extra
@@ -35,6 +37,9 @@ HTML ("html"), ver la documentación de buscador/bop.py::_leer_html:
   seguir             regex del enlace a seguir antes de leer la lista
   base_enlace        base para enlaces relativos
   pagina_entera      True para buscar en el texto de toda la página de sumario
+  abrir_pdf          con pagina_entera: descargar el PDF enlazado (pdf_selector) y buscar dentro
+  ultimo             leer el nº del último boletín y recorrer {numero} hacia atrás
+  atributo_titulo    coger el título de un atributo del enlace (p. ej. "title")
 
 JSON ("json"):
   lista              ruta a la lista de anuncios dentro de la respuesta
@@ -428,6 +433,78 @@ FUENTES_BOP: list[dict] = [
         "pagina_entera": True,
         "web": "https://www.bopsantacruzdetenerife.es/",
     },
+    # ---- Sin feed: varios pasos ---------------------------------------------
+    {
+        # Buscador AJAX de la plataforma SAGA: se copian los parámetros de la página.
+        "provincia": "León",
+        "boletin": "BOP León",
+        "tipo": "saga",
+        "url": "https://bop.dipuleon.es/publica/buscador-anuncios/resultados-anuncios/",
+        "web": "https://bop.dipuleon.es/",
+    },
+    {
+        # El nº de boletín es correlativo y puede haber ordinario y extraordinario
+        # el mismo día: se leen los 3 últimos números.
+        "provincia": "Navarra",
+        "boletin": "BON Navarra",
+        "tipo": "html",
+        "ultimo": {"url": "https://bon.navarra.es/es/ultimo", "regex": r"BOLET[IÍ]N N[º°o]\.?\s*(\d+)", "atras": 3},
+        "url": "https://bon.navarra.es/es/boletin/-/sumario/{0:%Y}/{numero}",
+        "item": "a[href*='/anuncio/-/texto/']",
+        "atributo_titulo": "title",
+        "web": "https://bon.navarra.es/es/ultimo",
+    },
+    {
+        # Buscador por fecha -> ficha del boletín -> lista de anuncios en PDF.
+        "provincia": "Cuenca",
+        "boletin": "BOP Cuenca",
+        "tipo": "html",
+        "url": "https://www.dipucuenca.es/boletin1?p_p_id=as_asac_asset_search_AssetSearchInstancePortlet_INSTANCE_4WltI3x65yUH"
+               "&p_p_lifecycle=0&p_p_state=normal&p_p_mode=view"
+               "&p_r_p_startDate={0:%d}%2F{0:%m}%2F{0:%Y}&p_r_p_endDate={0:%d}%2F{0:%m}%2F{0:%Y}",
+        "seguir": r'href="([^"]*articleId=\d+)"',
+        "item": "li.document-entry",
+        "titulo": "span.title",
+        "enlace": "a.document-pdf",
+        "web": "https://www.dipucuenca.es/boletin1",
+    },
+    {
+        # Buscador por fecha -> ficha del boletín -> PDF completo (no hay lista de anuncios).
+        "provincia": "Segovia",
+        "boletin": "BOP Segovia",
+        "tipo": "html",
+        "url": "https://www.dipsegovia.es/bop?p_p_id=as_asac_asset_search_AssetSearchInstancePortlet_INSTANCE_r0jAmqbO3Q75"
+               "&p_p_lifecycle=0&p_p_state=normal&p_p_mode=view"
+               "&p_r_p_startDate={0:%d}%2F{0:%m}%2F{0:%Y}&p_r_p_endDate={0:%d}%2F{0:%m}%2F{0:%Y}",
+        "seguir": r'href="([^"]*articleId=\d+)"',
+        "pagina_entera": True,
+        "abrir_pdf": True,
+        "pdf_selector": "a.file-pdf",
+        "web": "https://www.dipsegovia.es/bop",
+    },
+    {
+        # Lista de documentos -> página de descarga -> PDF completo. Se elige por la
+        # fecha del nombre (BOCCE_6674_01-12-2026); si ese día hay también un
+        # extraordinario, se lee solo el primero de la lista.
+        "provincia": "Ceuta",
+        "boletin": "BOCCE Ceuta",
+        "tipo": "html",
+        "url": "https://www.ceuta.es/ceuta/bocce",
+        "seguir": r'href="([^"]*jdownloads/viewdownload/[^"]+)">\s*BOCCE_[^_<]*_{0:%d-%m-%Y}',
+        "pagina_entera": True,
+        "abrir_pdf": True,
+        "pdf_selector": "a.jd_download_url",
+        "web": "https://www.ceuta.es/ceuta/bocce",
+    },
+    {
+        # El portal responde 403, pero el PDF completo es público. Su URL lleva el
+        # nº de boletín, que se deduce de los días laborables del año.
+        "provincia": "Alicante",
+        "boletin": "BOP Alicante",
+        "tipo": "pdf_numerado",
+        "url": "https://www.dip-alicante.es/bop2/pdftotal/{0:%Y}/{0:%m}/{0:%d}_{numero}/bop.pdf",
+        "web": "https://www.dip-alicante.es/bop2/",
+    },
     # ---- Sin feed: PDF del boletín completo de cada día ---------------------
     {
         # La lista HTML solo enseña 25 anuncios por página (con paginación JSF);
@@ -447,15 +524,6 @@ NO_LEIDOS = {
         "Ciudad Real": "certificado TLS incompleto en bop.dipucr.es; no se desactiva la verificación",
         "Guadalajara": "su feed pesa ~50 MB y el cortafuegos bloquea la IP (desactivado arriba)",
         "Melilla": "los enlaces de su feed devuelven 404 (desactivado arriba)",
-    },
-    "Se pueden leer, pero hace falta más trabajo": {
-        "Alicante": "solo el PDF completo; su URL lleva el nº de boletín, que hay que deducir "
-                    "(pdftotal/{YYYY}/{MM}/{DD}_{numero}/bop.pdf)",
-        "León": "API POST con ~125 parámetros (plataforma SAGA); admite búsqueda de texto",
-        "Navarra": "sumario por nº de boletín, que hay que recorrer (puede haber extraordinarios)",
-        "Segovia": "Liferay: búsqueda por fecha -> articleId -> PDF completo",
-        "Cuenca": "Liferay: búsqueda por fecha -> articleId -> lista de anuncios",
-        "Ceuta": "solo PDF completo, en una categoría que cambia cada mes",
     },
 }
 

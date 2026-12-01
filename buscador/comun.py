@@ -41,6 +41,15 @@ class Http:
 
     def __post_init__(self) -> None:
         self.sesion.headers["User-Agent"] = USER_AGENT
+        # Un reintento si el servidor corta la conexión o da un error temporal.
+        from requests.adapters import HTTPAdapter
+        from urllib3.util.retry import Retry
+
+        reintento = Retry(total=2, connect=2, read=1, backoff_factor=1.5,
+                          status_forcelist=(502, 503, 504), allowed_methods=None, raise_on_status=False)
+        adaptador = HTTPAdapter(max_retries=reintento, pool_maxsize=32)
+        self.sesion.mount("https://", adaptador)
+        self.sesion.mount("http://", adaptador)
 
     def get(self, url: str, accept: str = "*/*", timeout: int | None = None) -> requests.Response:
         r = self.sesion.get(url, headers={"Accept": accept}, timeout=timeout or self.timeout)

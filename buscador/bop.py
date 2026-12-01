@@ -11,12 +11,15 @@ Tipos de fuente:
   html      página HTML con la lista de anuncios (selectores CSS)
   json      API JSON con la lista de anuncios
   pdf_dia   un PDF con el boletín completo de cada día
+  pdf_numerado  PDF completo cuya URL lleva el nº de boletín (se deduce)
+  saga      buscador AJAX de la plataforma SAGA (León)
   ourense   API propia del BOP de Ourense
 """
 from __future__ import annotations
 
 import calendar
 import hashlib
+import json
 from html import unescape as html_unescape
 import re
 import time
@@ -93,20 +96,20 @@ def _dias(desde: date, hasta: date):
         d += timedelta(days=1)
 
 
-def _formatear(plantilla, dia: date | None, pagina: int = 1):
-    """Rellena {0:%d-%m-%Y} con la fecha y {pagina} con la página; deja intacto lo que no lleva llaves."""
+def _formatear(plantilla, dia: date | None, pagina: int = 1, numero: int | None = None):
+    """Rellena {0:%d-%m-%Y} con la fecha, {pagina} y {numero}; deja intacto lo que no lleva llaves."""
     if isinstance(plantilla, dict):
-        return {k: _formatear(v, dia, pagina) for k, v in plantilla.items()}
+        return {k: _formatear(v, dia, pagina, numero) for k, v in plantilla.items()}
     if isinstance(plantilla, str) and "{" in plantilla:
-        return plantilla.format(dia or date.today(), pagina=pagina)
+        return plantilla.format(dia or date.today(), pagina=pagina, numero=numero)
     return plantilla
 
 
 def _pedir(http: Http, fuente: dict, url: str, dia: date | None = None, accept: str = "*/*",
-           pagina: int = 1, datos_fijos: bool = False) -> requests.Response:
+           pagina: int = 1, datos_fijos: bool = False, numero: int | None = None) -> requests.Response:
     datos = None if datos_fijos else fuente.get("datos")
-    if dia is not None or "{pagina" in url:
-        url, datos = _formatear(url, dia, pagina), _formatear(datos, dia, pagina)
+    if not datos_fijos:
+        url, datos = _formatear(url, dia, pagina, numero), _formatear(datos, dia, pagina, numero)
     cabeceras = {"Accept": accept, **fuente.get("cabeceras", {})}
     if fuente.get("metodo", "GET").upper() == "POST" and not datos_fijos:
         r = http.sesion.post(url, data=datos, headers=cabeceras, timeout=fuente.get("timeout") or http.timeout)
@@ -169,48 +172,80 @@ def _enlace_siguiente(item, patron: re.Pattern):
 def _leer_html(fuente: dict, desde: date, hasta: date, http: Http) -> list[Anuncio]:
     """
     Página con la lista de anuncios. Opciones de la fuente:
-      url / metodo / datos   la URL puede llevar {0:%d-%m-%Y} (un día cada vez) y {pagina}
-      seguir                 regex del enlace a seguir antes de leer (p. ej. del día al boletín)
+      url / metodo / datos   la URL puede llevar {0:%d-%m-%Y} (un día cada vez), {pagina} y {numero}
+      ultimo                 {"url", "regex", "atras"}: lee el nº del último boletín con la regex
+                             (grupo 1) y recorre {numero} desde ahí hacia atrás "atras" boletines
+      seguir                 regex (o lista) del enlace a seguir antes de leer; si tiene un grupo
+                             se usa el grupo 1. Puede llevar la fecha ({0:%d-%m-%Y}), pero entonces
+                             no puede usar cuantificadores {n}.
       item                   selector CSS de cada anuncio
       titulo / organismo / resumen / enlace   selectores dentro del item
+      atributo_titulo        coger el título de un atributo del enlace (p. ej. "title")
       enlace_siguiente       regex del href del primer <a> después del item
       base_enlace            base para resolver enlaces relativos (admite fecha)
       pagina_entera          True: toda la página es un único "anuncio" y se busca en su texto
+      abrir_pdf              con pagina_entera: en vez del texto de la página, se descarga el
+                             PDF enlazado (pdf_selector o pdf_patron) y se busca dentro
     """
-    por_dia = "{0" in fuente["url"] or "{0" in str(fuente.get("datos", ""))
-    paginado = "{pagina" in fuente["url"] or "{pagina" in str(fuente.get("datos", ""))
-    dias = list(_dias(desde, hasta)) if por_dia else [None]
+    texto_cfg = fuente["url"] + str(fuente.get("datos", "")) + str(fuente.get("seguir", ""))
+    por_dia = "{0" in texto_cfg
+    paginado = "{pagina" in texto_cfg
     patron_sig = re.compile(fuente["enlace_siguiente"]) if fuente.get("enlace_siguiente") else None
+
+    if ult := fuente.get("ultimo"):
+        r = _pedir(http, fuente, ult["url"], datos_fijos=True)
+        m = re.search(ult["regex"], r.text)
+        if not m:
+            raise ValueError("no se encontró el número del último boletín")
+        n = int(m.group(1))
+        tandas = [(None, k) for k in range(n, max(n - ult.get("atras", 3), 0), -1)]
+    else:
+        tandas = [(d, None) for d in (list(_dias(desde, hasta)) if por_dia else [None])]
+
     anuncios = []
-    for dia in dias:
+    for dia, numero in tandas:
         for pagina in range(1, (fuente.get("max_paginas", 10) if paginado else 1) + 1):
             try:
-                r = _pedir(http, fuente, fuente["url"], dia, pagina=pagina)
-                if fuente.get("seguir"):
-                    m = re.search(fuente["seguir"], r.text)
+                r = _pedir(http, fuente, fuente["url"], dia, pagina=pagina, numero=numero)
+                seguir = fuente.get("seguir") or []
+                for patron in [seguir] if isinstance(seguir, str) else seguir:
+                    # Solo se rellena la fecha si la lleva: si no, los {4} de la regex romperían format()
+                    m = re.search(_formatear(patron, dia) if "{0" in patron else patron, r.text)
                     if not m:
+                        r = None
                         break  # ese día no hubo boletín
-                    r = _pedir(http, fuente, urljoin(r.url, html_unescape(m.group(0))), datos_fijos=True)
+                    destino = m.group(1) if m.groups() else m.group(0)
+                    r = _pedir(http, fuente, urljoin(r.url, html_unescape(destino)), datos_fijos=True)
+                if r is None:
+                    break
             except requests.HTTPError as e:
                 codigo = e.response.status_code if e.response is not None else 0
-                if por_dia and (codigo == 404 or codigo >= 500):
+                if (dia or numero) and (codigo == 404 or codigo >= 500):
                     break  # ese día no hubo boletín (algunos portales dan 500 en vez de 404)
                 raise
             base = urljoin(r.url, _formatear(fuente["base_enlace"], dia)) if fuente.get("base_enlace") else r.url
             sopa = BeautifulSoup(r.text, "html.parser")
 
             if fuente.get("pagina_entera"):
-                cuerpo = sopa.select_one(fuente["item"]) if fuente.get("item") else sopa.body
-                texto = limpiar_html(cuerpo.get_text(" ")) if cuerpo else ""
                 portada = fuente.get("web", r.url) if fuente.get("metodo", "GET").upper() == "POST" else r.url
-                pdf = next((urljoin(base, a["href"]) for a in sopa.select("a[href]")
-                            if re.search(fuente.get("pdf_patron", r"\.pdf"), a["href"], re.I)), portada)
-                f = dia or _fecha_de_texto(pdf, r.url)
-                if texto:
-                    anuncios.append(Anuncio(
-                        fecha=f, titulo=f"Sumario {fuente['boletin']}" + (f" del {f:%d/%m/%Y}" if f else ""),
-                        resumen=texto, enlace=pdf, clave=f"{f}|{r.url}", abrir="sumario",
-                    ))
+                if fuente.get("pdf_selector"):
+                    el = sopa.select_one(fuente["pdf_selector"])
+                    pdf = urljoin(base, el["href"]) if el and el.get("href") else None
+                else:
+                    pdf = next((urljoin(base, a["href"]) for a in sopa.select("a[href]")
+                                if re.search(fuente.get("pdf_patron", r"\.pdf"), a["href"], re.I)), None)
+                f = dia or _fecha_de_texto(pdf or "", r.url)
+                nombre = f"{fuente['boletin']}" + (f" del {f:%d/%m/%Y}" if f else "")
+                if fuente.get("abrir_pdf"):
+                    if pdf:
+                        anuncios.append(Anuncio(fecha=f, titulo=f"{nombre} (boletín completo)",
+                                                enlace=pdf, clave=f"{f}|{pdf}", abrir="pdf"))
+                else:
+                    cuerpo = sopa.select_one(fuente["item"]) if fuente.get("item") else sopa.body
+                    texto = limpiar_html(cuerpo.get_text(" ")) if cuerpo else ""
+                    if texto:
+                        anuncios.append(Anuncio(fecha=f, titulo=f"Sumario {nombre}", resumen=texto,
+                                                enlace=pdf or portada, clave=f"{f}|{r.url}", abrir="sumario"))
                 break
 
             items = sopa.select(fuente["item"])
@@ -222,7 +257,12 @@ def _leer_html(fuente: dict, desde: date, hasta: date, http: Http) -> list[Anunc
                 else:
                     a = item.select_one(fuente.get("enlace", "a[href]"))
                 enlace = urljoin(base, a.get(fuente.get("atributo_enlace", "href"), "")) if a else ""
-                titulo = _texto_css(item, fuente.get("titulo")) if fuente.get("titulo") else limpiar_html(item.get_text(" "))
+                if fuente.get("atributo_titulo") and a is not None:
+                    titulo = limpiar_html(a.get(fuente["atributo_titulo"], "")) or limpiar_html(a.get_text(" "))
+                elif fuente.get("titulo"):
+                    titulo = _texto_css(item, fuente["titulo"])
+                else:
+                    titulo = limpiar_html(item.get_text(" "))
                 if not titulo:
                     continue
                 f = dia or _fecha_de_texto(enlace, r.url)
@@ -274,6 +314,80 @@ def _leer_pdf_dia(fuente: dict, desde: date, hasta: date, http: Http) -> list[An
     ]
 
 
+def _leer_pdf_numerado(fuente: dict, desde: date, hasta: date, http: Http) -> list[Anuncio]:
+    """
+    PDF del boletín completo cuya URL lleva la fecha y el nº de boletín (Alicante).
+    El nº avanza uno por día laborable; se estima contando los días laborables del año
+    y se prueba con peticiones HEAD alrededor de la estimación hasta dar con el bueno.
+    """
+    anuncios = []
+    for dia in _dias(desde, hasta):
+        if dia.weekday() >= 5:
+            continue
+        laborables = sum(1 for d in _dias(date(dia.year, 1, 1), dia) if d.weekday() < 5)
+        # Festivos acumulados: ~2 a principios de año (1 y 6 de enero), ~10 en diciembre
+        # (comprobado en 2026: nº 23 el 04/02 y nº 229 el 01/12).
+        festivos = round(2 + 8 * dia.timetuple().tm_yday / 335)
+        estimado = laborables - festivos
+        candidatos = sorted(range(max(1, estimado - 12), estimado + 13), key=lambda n: abs(n - estimado))
+        for n in candidatos:
+            url = _formatear(fuente["url"], dia, numero=n)
+            try:
+                r = http.sesion.head(url, timeout=http.timeout, allow_redirects=True)
+            except requests.RequestException:
+                continue
+            if r.status_code == 200:
+                anuncios.append(Anuncio(
+                    fecha=dia, titulo=f"{fuente['boletin']} nº {n} del {dia:%d/%m/%Y} (boletín completo)",
+                    enlace=url, clave=url, abrir="pdf",
+                ))
+                break
+    return anuncios
+
+
+def _leer_saga(fuente: dict, desde: date, hasta: date, http: Http) -> list[Anuncio]:
+    """
+    Buscador de anuncios de la plataforma SAGA (León). La página de resultados lleva en
+    su JavaScript unos 125 parámetros; se copian y se pide por AJAX cada día.
+    """
+    pagina = http.html(fuente["url"])
+    i = pagina.find('"parametrosBase_')
+    bloque = pagina[i : pagina.find("};", i)]
+    params: dict[str, str] = {}
+    for m in re.finditer(r"([A-Za-z0-9_]+)\s*:\s*(?:'([^']*)'|\"([^\"]*)\"|(true|false|[0-9]+))", bloque):
+        params.setdefault(m[1], next(g for g in m.groups()[1:] if g is not None))
+    if "urlAjax" not in params:
+        raise ValueError("no se encontraron los parámetros del buscador")
+    url_ajax = urljoin(fuente["url"], params["urlAjax"])
+    cabeceras = {"X-Requested-With": "XMLHttpRequest", "Referer": fuente["url"]}
+
+    anuncios = []
+    for dia in _dias(desde, hasta):
+        ini = datetime(dia.year, dia.month, dia.day, tzinfo=MADRID).astimezone(timezone.utc)
+        fin = ini + timedelta(days=1) - timedelta(milliseconds=1)
+        for pag in range(1, 11):
+            datos = {**params, "desde": ini.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                     "hasta": fin.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                     "formatterOrigen": "JSON", "forma_listar": "busqueda", "page": str(pag)}
+            r = http.sesion.post(url_ajax, data=datos, headers=cabeceras, timeout=http.timeout)
+            r.raise_for_status()
+            # El "JSON" son objetos separados por comas, sin corchetes (el modo HTML da error 500);
+            # los días sin boletín devuelve una página de error. Se leen los objetos uno a uno.
+            items = []
+            for bloque_json in re.findall(r"\{[^{}]*\}", r.text):
+                try:
+                    items.append(json.loads(bloque_json))
+                except ValueError:
+                    pass
+            for it in items:
+                enlace = urljoin(fuente["url"], it.get("linkElemento", ""))
+                titulo = limpiar_html(it.get("tituloElemento", ""))
+                anuncios.append(Anuncio(fecha=dia, titulo=titulo, enlace=enlace, clave=enlace or titulo))
+            if len(items) < int(params.get("ResultadosPorPagina", 50) or 50):
+                break
+    return anuncios
+
+
 def _leer_ourense(fuente: dict, desde: date, hasta: date, http: Http) -> list[Anuncio]:
     anuncios = []
     for dia in _dias(desde, hasta):
@@ -296,6 +410,7 @@ def _leer_ourense(fuente: dict, desde: date, hasta: date, http: Http) -> list[An
 _LECTORES = {
     "anuncios": _leer_feed, "boletin": _leer_feed, "html": _leer_html,
     "json": _leer_json, "pdf_dia": _leer_pdf_dia, "ourense": _leer_ourense,
+    "pdf_numerado": _leer_pdf_numerado, "saga": _leer_saga,
 }
 
 
