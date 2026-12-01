@@ -146,6 +146,7 @@ def main() -> int:
     p.add_argument("--sin-ocultar", action="store_true", help="no ocultar nada (ignora OCULTAR_SISTEMAS)")
     p.add_argument("--solo-boe", action="store_true")
     p.add_argument("--solo-bop", action="store_true")
+    p.add_argument("--abrir", action="store_true", help="abrir el informe en el navegador al terminar")
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args()
 
@@ -264,6 +265,10 @@ def main() -> int:
 
     if not a.no_guardar:
         guardar_vistos(ruta_vistos, vistos | set(unicos))
+    if a.abrir:
+        import webbrowser
+
+        webbrowser.open(Path(ruta).resolve().as_uri())
     return 0
 
 

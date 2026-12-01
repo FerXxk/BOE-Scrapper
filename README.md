@@ -1,7 +1,7 @@
 # BOE-Scrapper
 
 [![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](docs/INSTALACION.md)
-[![Docker](https://img.shields.io/badge/docker-listo-2496ED?logo=docker&logoColor=white)](docs/INSTALACION.md)
+[![Windows](https://img.shields.io/badge/Windows-doble%20clic-0078D4)](docs/INSTALACION.md)
 [![Boletines](https://img.shields.io/badge/boletines-BOE%20%2B%2037%20BOP-b3261e)](docs/BOLETINES.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-green)](LICENSE)
 
@@ -26,27 +26,22 @@ Alertas diarias del BOE y de los boletines provinciales para quien prepara oposi
 
 ## Instalación
 
-Necesitas [Docker](https://www.docker.com/).
+No hace falta saber programar.
+
+1. Instala [Python](https://www.python.org/downloads/). En Windows, en la primera pantalla del instalador, marca **"Add python.exe to PATH"**.
+2. Descarga el proyecto (en GitHub: **Code → Download ZIP**) y descomprímelo.
+3. Haz **doble clic en `ejecutar.bat`**. En Mac o Linux, ejecuta `./ejecutar.sh`.
+
+La primera vez tarda un par de minutos en prepararse. Después busca y **abre el informe en el navegador**. Los informes quedan en la carpeta `informes/`.
+
+Si prefieres la terminal:
 
 ```bash
-git clone <repo-url>
-cd BOE-Scrapper
-docker build -t boe-scrapper .
+pip install -r requirements.txt
+python main.py --abrir
 ```
 
-Para ejecutarlo:
-
-```bash
-# En macOS y Linux
-docker run --rm -v "$PWD/informes:/app/informes" -v "$PWD/data:/app/data" boe-scrapper
-```
-
-```powershell
-# En Windows (PowerShell)
-docker run --rm -v "${PWD}/informes:/app/informes" -v "${PWD}/data:/app/data" boe-scrapper
-```
-
-El informe aparece en `informes/`. Para usarlo sin Docker, ver las opciones y programarlo cada día, consulta la [guía de instalación](docs/INSTALACION.md).
+También se puede usar con Docker. Todas las opciones y cómo programarlo cada día están en la [guía de instalación](docs/INSTALACION.md).
 
 ## Funciones
 
@@ -55,7 +50,7 @@ El informe aparece en `informes/`. Para usarlo sin Docker, ver las opciones y pr
 Las convocatorias locales salen en el BOE con títulos genéricos, y sus bases completas están en el boletín de la provincia. El script lee los dos y abre el texto cuando el título no basta.
 
 ```console
-$ docker run --rm boe-scrapper --hasta 2026-11-27 --dias 5 --solo-boe
+$ python main.py --hasta 2026-11-27 --dias 5 --solo-boe
 BOE 24/11/2026: 78 disposiciones revisadas, 3 coincidencias.
 BOE 25/11/2026: 61 disposiciones revisadas, 1 coincidencias.
 …
@@ -122,6 +117,18 @@ flowchart TD
     SG --> INF[["Informe del día<br/>convocatorias.html · temario.html"]]
 ```
 
+## Estructura
+
+```text
+ejecutar.bat         Doble clic en Windows: prepara el entorno, busca y abre el informe
+ejecutar.sh          Lo mismo en macOS y Linux
+config.py            Lo que se cambia: palabras, zonas, temario…
+fuentes_bop.py       Cada boletín provincial y cómo se lee
+main.py              Punto de entrada y opciones
+buscador/            Lectura del BOE y los BOP, análisis, seguimiento, temario e informe
+docs/                Guías
+```
+
 ## Documentación
 
 | Guía | Contenido |
@@ -132,6 +139,10 @@ flowchart TD
 | [Boletines provinciales](docs/BOLETINES.md) | Qué boletines se leen, cuáles no y cómo añadir uno |
 
 ## Preguntas frecuentes
+
+#### ¿Necesito saber programar?
+
+No. Basta con instalar Python y hacer doble clic en `ejecutar.bat`. Para cambiar las palabras o las provincias se edita `config.py` con el Bloc de notas. Si algo falla, el mensaje que sale en la ventana se le puede pasar a una IA para que lo explique.
 
 #### ¿Necesito alguna clave o cuenta?
 
@@ -162,7 +173,7 @@ Su lector puede dejar de funcionar. El informe indica al final los boletines que
 Las mejoras son bienvenidas, sobre todo lectores para los boletines que aún no se leen y correcciones cuando una web cambia. Antes de proponer un cambio, pruébalo con:
 
 ```bash
-docker run --rm boe-scrapper --solo-bop --no-guardar -v
+python main.py --solo-bop --no-guardar -v
 ```
 
 ## Agradecimientos

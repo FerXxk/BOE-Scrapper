@@ -2,7 +2,7 @@
 
 [← Volver al README](../README.md)
 
-Todo se ajusta en [`config.py`](../config.py). Si usas Docker, después de cambiarlo tienes que reconstruir la imagen o montar el archivo (ver [Instalación](INSTALACION.md#después-de-cambiar-configpy)).
+Todo se ajusta en [`config.py`](../config.py), que se puede editar con el Bloc de notas. Los cambios se aplican la siguiente vez que ejecutes el script (ver [Cambiar la configuración](INSTALACION.md#cambiar-la-configuración)). Si usas Docker, tienes que reconstruir la imagen o montar el archivo.
 
 ## Resumen de opciones
 
