@@ -13,13 +13,16 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 import config
-from buscador import boe, bop, informe
-from buscador.comun import Filtro, Http, log, normalizar
+from concurrent.futures import ThreadPoolExecutor
+
+from buscador import analisis, boe, bop, informe
+from buscador.comun import Filtro, Http, limpiar_html, log, normalizar
 from fuentes_bop import ALIAS, COMUNIDADES, FUENTES_BOP
 
 
@@ -50,6 +53,33 @@ def provincias_elegidas(comunidades: list[str], provincias: list[str]) -> set[st
         else:
             log.warning("Provincia desconocida en config.py: %r", nombre)
     return elegidas
+
+
+_FASES_CON_TEXTO = {"plazo", "bases", "oep", "admitidos", "examen"}
+
+
+def analizar_resultados(resultados: list, http: Http) -> None:
+    """Clasifica cada resultado. En las fases que importan (plazo, bases, examen…) abre
+    el texto del anuncio una vez para sacar el plazo de solicitud y la fecha de examen."""
+
+    def uno(r):
+        texto = ""
+        boletin_entero = r.motivo == "sumario" or "boletín completo" in r.titulo
+        if not boletin_entero and r.url and analisis.fase(r.titulo, r.fuente).clave in _FASES_CON_TEXTO:
+            try:
+                if r.fuente == "BOE" and "txt.php" in r.url:
+                    # La versión XML trae solo el texto del anuncio, sin el menú de la web
+                    xml = http.get(r.url.replace("txt.php", "xml.php")).content.decode("utf-8", "replace")
+                    cuerpo = re.search(r"(?is)<texto>(.*?)</texto>", xml)
+                    texto = limpiar_html(cuerpo.group(1)) if cuerpo else ""
+                else:
+                    texto = http.texto(r.url, max_paginas=15)
+            except Exception as e:  # sin texto se analiza solo con título y extracto
+                log.debug("Sin texto para analizar %s: %s", r.url, e)
+        analisis.analizar(r, texto)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(uno, resultados))
 
 
 def cargar_vistos(ruta: Path) -> set[str]:
@@ -123,10 +153,21 @@ def main() -> int:
     unicos = {r.id: r for r in resultados}
     resultados = list(unicos.values())
 
+    # Fase del proceso, plazas, plazo de solicitud y fecha de examen
+    analizar_resultados(resultados, http)
+
     ruta = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo, config.TEMA)
     print()
-    for r in sorted(resultados, key=lambda r: (r.fuente != "BOE", r.fuente)):
-        print(f"[{r.fuente} {r.fecha}] {r.titulo}\n    {r.url}")
+    for r in sorted(resultados, key=lambda r: (analisis.FASES[r.fase].orden, r.fuente)):
+        grupos = " + ".join(f"{n or '?'} {c} ({s or '?'})" for n, c, s in r.puestos)
+        datos = " · ".join(x for x in (
+            grupos or r.categoria, "" if grupos else (f"{r.plazas} plaza(s)" if r.plazas else ""),
+            "" if grupos else r.sistema,
+            f"solicitudes hasta {r.plazo_fin:%d/%m/%Y}" if r.plazo_fin else (f"plazo: {r.plazo}" if r.plazo else ""),
+            f"examen {r.examen:%d/%m/%Y}" if r.examen else "",
+        ) if x)
+        print(f"[{analisis.FASES[r.fase].nombre}] [{r.fuente} {r.fecha}] {r.titulo[:160]}"
+              + (f"\n    → {datos}" if datos else "") + f"\n    {r.url}")
     print(f"\n{len(resultados)} novedad(es). Informe: {ruta}")
 
     if not a.no_guardar:

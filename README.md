@@ -31,7 +31,21 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
 2. **BOP.** Lee los boletines provinciales y autonómicos de `fuentes_bop.py`, cada uno como se pueda: su feed RSS, la API interna de su web, la lista de anuncios en HTML o el PDF completo del día. Busca primero en el título y el resumen. Si no hay coincidencia pero el anuncio parece relevante (por ejemplo, contiene "convocatoria", "plaza", "bases"…), abre la página o el PDF y busca en el texto.
 3. **Filtro.** No distingue mayúsculas ni tildes: `extincion` encuentra *Extinción*. Las palabras de `EXCLUIR` descartan falsos positivos.
 4. **Sin repeticiones.** Lo que ya te ha avisado se guarda en `data/vistos.json`, así que cada ejecución solo muestra novedades.
-5. **Salida.** Genera un informe HTML en `informes/`, agrupado por boletín, con el enlace, el PDF y el trozo de texto donde aparece la palabra. Si algún boletín falla, lo indica al final del informe.
+5. **Análisis.** Clasifica cada resultado por fase del proceso selectivo y saca los datos clave (ver abajo).
+6. **Salida.** Genera un informe HTML en `informes/`, agrupado por fase, con el enlace, el PDF y el trozo de texto donde aparece la palabra. Si algún boletín falla, lo indica al final del informe.
+
+## Análisis para opositores
+
+Cada resultado se analiza con reglas sobre su título y su texto (sin IA de pago):
+
+- **Fase del proceso.** El informe se agrupa así, por este orden: plazo de solicitud abierto, bases/convocatoria, oferta de empleo público, admitidos y excluidos, tribunal/fecha de examen, resultados, nombramientos, correcciones de errores, recursos judiciales y "normativa y otros".
+- **Plazas, categoría y sistema.** Por ejemplo "8 plazas · Bombero/a-conductor/a · Acceso libre". Si un anuncio convoca varios grupos, salen todos: *5 × Bombero/a-conductor/a (acceso libre) + 5 × Cabo (promoción interna) + 1 × Sargento (promoción interna)*. Los rangos genéricos (cabo, sargento…) solo cuentan si el fragmento es de bomberos y no de policía. Si la plaza no es de bombero (por ejemplo, un técnico de SIG en un anuncio firmado por el jefe de incendios), se muestra su nombre literal para que se vea a simple vista.
+- **Plazo de solicitud.** Se lee la frase "plazo de presentación de solicitudes…" (no los plazos de recurso). Cuando el plazo cuenta desde la propia publicación, por ejemplo los extractos del BOE, se calcula la **fecha límite**: días hábiles sin sábados, domingos ni festivos nacionales. Si cuenta desde un extracto que aún no ha salido, se indica tal cual ("15 días hábiles desde la publicación del extracto").
+- **Fecha de examen**, si aparece en el texto ("el primer ejercicio se realizará el 12 de diciembre de 2026").
+
+Arriba del informe salen dos cajas: **plazos de solicitud abiertos**, ordenados por fecha límite, y **próximos exámenes**.
+
+> Los plazos son aproximados: no descuentan festivos autonómicos ni locales. Compruébalos siempre en el boletín original.
 
 ## Configuración
 
@@ -140,6 +154,7 @@ main.py            ← punto de entrada y opciones de línea de comandos
 buscador/
   boe.py           ← lectura del sumario del BOE
   bop.py           ← lectura de los BOP (feeds, HTML, JSON, PDF)
+  analisis.py      ← fase del proceso, plazas, sistema, plazo y fecha de examen
   comun.py         ← HTTP, extracción de texto (HTML/PDF) y filtro de palabras
   informe.py       ← informe HTML
 ```

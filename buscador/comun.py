@@ -31,6 +31,15 @@ class Resultado:
     url_pdf: str = ""
     motivo: str = ""     # "título" o "texto"
     extracto: str = ""
+    # Análisis para opositores (buscador/analisis.py)
+    fase: str = "otros"
+    categoria: str = ""
+    plazas: int | None = None
+    sistema: str = ""
+    plazo: str = ""
+    plazo_fin: object = None   # date
+    examen: object = None      # date
+    puestos: list = field(default_factory=list)   # [(plazas, categoría, sistema)] si hay varios grupos
 
 
 @dataclass
