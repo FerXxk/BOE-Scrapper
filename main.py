@@ -21,7 +21,7 @@ from pathlib import Path
 import config
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import analisis, boe, bop, informe
+from buscador import analisis, boe, bop, informe, seguimiento
 from buscador.comun import Filtro, Http, limpiar_html, log, normalizar
 from fuentes_bop import ALIAS, COMUNIDADES, FUENTES_BOP
 
@@ -58,6 +58,19 @@ def provincias_elegidas(comunidades: list[str], provincias: list[str]) -> set[st
 _FASES_CON_TEXTO = {"plazo", "bases", "oep", "admitidos", "examen"}
 
 
+def marcar_ocultos(resultados: list, sistemas: list[str]) -> None:
+    """Marca como ocultos los resultados cuyo sistema de acceso está en la lista. Si el anuncio
+    tiene varios grupos de plazas, solo se oculta si todos son de sistemas ocultos."""
+    ocultar = set(sistemas)
+    if not ocultar:
+        return
+    for r in resultados:
+        if r.puestos:
+            r.oculto = all(s in ocultar for _, _, s in r.puestos)
+        else:
+            r.oculto = r.sistema in ocultar
+
+
 def analizar_resultados(resultados: list, http: Http) -> None:
     """Clasifica cada resultado. En las fases que importan (plazo, bases, examen…) abre
     el texto del anuncio una vez para sacar el plazo de solicitud y la fecha de examen."""
@@ -82,6 +95,35 @@ def analizar_resultados(resultados: list, http: Http) -> None:
         list(pool.map(uno, resultados))
 
 
+# Nombres que delatan un organismo de cada comunidad en los títulos del BOE
+_PISTAS_COMUNIDAD = {
+    "galicia": ["galicia", "xunta", "concello", "deputacion"],
+    "pais vasco": ["pais vasco", "euskadi", "eusko", "foral de bizkaia", "foral de gipuzkoa", "foral de alava",
+                   "foral de araba", "vizcaya", "guipuzcoa", "araba", "udala"],
+    "cataluna": ["cataluna", "catalunya", "generalitat de catalunya", "ajuntament"],
+}
+
+
+def resultados_excluidos(resultados: list, comunidades: list[str]) -> set[str]:
+    """Ids de los resultados del BOE cuyo título nombra una provincia o un organismo de las
+    comunidades excluidas, p. ej. "Ayuntamiento de Narón (A Coruña)" o "Xunta de Galicia"."""
+    if not comunidades:
+        return set()
+    alias = {_clave(k): v for k, v in ALIAS.items()}
+    pistas: list[str] = []
+    for nombre in comunidades:
+        com = _clave(alias.get(_clave(nombre), nombre))
+        for c, provincias in COMUNIDADES.items():
+            if _clave(c) == com:
+                # Provincias entre paréntesis, como las pone el BOE: "(A Coruña)", "(Bizkaia)"
+                pistas += [f"({_clave(p)})" for p in provincias] + [f"de {_clave(p)}," for p in provincias]
+                pistas += _PISTAS_COMUNIDAD.get(com, [])
+    return {
+        r.id for r in resultados
+        if r.fuente == "BOE" and any(p in _clave(r.titulo) for p in pistas)
+    }
+
+
 def cargar_vistos(ruta: Path) -> set[str]:
     try:
         return set(json.loads(ruta.read_text(encoding="utf-8")))
@@ -100,6 +142,7 @@ def main() -> int:
     p.add_argument("--hasta", type=date.fromisoformat, default=date.today(), help="último día, AAAA-MM-DD")
     p.add_argument("--todo", action="store_true", help="no filtrar lo ya avisado")
     p.add_argument("--no-guardar", action="store_true", help="no actualizar data/vistos.json")
+    p.add_argument("--sin-ocultar", action="store_true", help="no ocultar nada (ignora OCULTAR_SISTEMAS)")
     p.add_argument("--solo-boe", action="store_true")
     p.add_argument("--solo-bop", action="store_true")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -134,10 +177,17 @@ def main() -> int:
 
     if config.LEER_BOP and not a.solo_boe:
         provincias = provincias_elegidas(getattr(config, "COMUNIDADES", []), config.PROVINCIAS)
+        excluidas = provincias_elegidas(getattr(config, "EXCLUIR_COMUNIDADES", []), []) or set()
         fuentes = [
             f for f in FUENTES_BOP
-            if f.get("activo", True) and (provincias is None or _clave(f["provincia"]) in provincias)
+            if f.get("activo", True)
+            and (provincias is None or _clave(f["provincia"]) in provincias)
+            and _clave(f["provincia"]) not in excluidas
         ]
+        if provincias is not None:
+            provincias -= excluidas
+        if excluidas:
+            log.info("Excluidas por EXCLUIR_COMUNIDADES: %s", ", ".join(getattr(config, "EXCLUIR_COMUNIDADES", [])))
         if provincias is not None:
             sin_fuente = sorted(p for p in provincias if p not in {_clave(f["provincia"]) for f in fuentes})
             if sin_fuente:
@@ -153,12 +203,34 @@ def main() -> int:
     unicos = {r.id: r for r in resultados}
     resultados = list(unicos.values())
 
+    # Anuncios del BOE de organismos de las comunidades excluidas
+    fuera = resultados_excluidos(resultados, getattr(config, "EXCLUIR_COMUNIDADES", []))
+    if fuera:
+        log.info("Descartados %d anuncio(s) del BOE de comunidades excluidas.", len(fuera))
+        resultados = [r for r in resultados if r.id not in fuera]
+
     # Fase del proceso, plazas, plazo de solicitud y fecha de examen
     analizar_resultados(resultados, http)
 
-    ruta = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo, config.TEMA)
+    # Ocultar los sistemas de acceso que no interesan (promoción interna, etc.)
+    if not a.sin_ocultar:
+        marcar_ocultos(resultados, getattr(config, "OCULTAR_SISTEMAS", []))
+
+    # Seguimiento de cada convocatoria entre ejecuciones
+    seguimiento_html = ""
+    if getattr(config, "SEGUIMIENTO", False):
+        datos_seg = seguimiento.cargar(config.ARCHIVO_SEGUIMIENTO)
+        tocadas = seguimiento.actualizar(datos_seg, resultados)
+        seguimiento_html = seguimiento.seccion_html(datos_seg, tocadas, {r.id for r in resultados})
+        if not a.no_guardar:
+            seguimiento.guardar(config.ARCHIVO_SEGUIMIENTO, datos_seg)
+            seguimiento.pagina_html(datos_seg, config.CARPETA_INFORMES, config.TEMA)
+        log.info("Seguimiento: %d convocatoria(s) con novedades, %d en total.", len(tocadas), len(datos_seg))
+
+    ruta = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo, config.TEMA, seguimiento_html)
     print()
-    for r in sorted(resultados, key=lambda r: (analisis.FASES[r.fase].orden, r.fuente)):
+    visibles = [r for r in resultados if not r.oculto]
+    for r in sorted(visibles, key=lambda r: (analisis.FASES[r.fase].orden, r.fuente)):
         grupos = " + ".join(f"{n or '?'} {c} ({s or '?'})" for n, c, s in r.puestos)
         datos = " · ".join(x for x in (
             grupos or r.categoria, "" if grupos else (f"{r.plazas} plaza(s)" if r.plazas else ""),
@@ -168,7 +240,9 @@ def main() -> int:
         ) if x)
         print(f"[{analisis.FASES[r.fase].nombre}] [{r.fuente} {r.fecha}] {r.titulo[:160]}"
               + (f"\n    → {datos}" if datos else "") + f"\n    {r.url}")
-    print(f"\n{len(resultados)} novedad(es). Informe: {ruta}")
+    ocultos = len(resultados) - len(visibles)
+    print(f"\n{len(visibles)} novedad(es)" + (f" (y {ocultos} ocultada(s) por su sistema de acceso)" if ocultos else "")
+          + f". Informe: {ruta}")
 
     if not a.no_guardar:
         guardar_vistos(ruta_vistos, vistos | set(unicos))

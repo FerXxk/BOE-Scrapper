@@ -40,6 +40,9 @@ class Resultado:
     plazo_fin: object = None   # date
     examen: object = None      # date
     puestos: list = field(default_factory=list)   # [(plazas, categoría, sistema)] si hay varios grupos
+    org_clave: str = ""        # organismo convocante normalizado (para el seguimiento)
+    org_nombre: str = ""
+    oculto: bool = False       # sistema de acceso en OCULTAR_SISTEMAS
 
 
 @dataclass

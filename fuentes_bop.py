@@ -452,6 +452,9 @@ FUENTES_BOP: list[dict] = [
         "url": "https://bon.navarra.es/es/boletin/-/sumario/{0:%Y}/{numero}",
         "item": "a[href*='/anuncio/-/texto/']",
         "atributo_titulo": "title",
+        # El atributo title ya trae el título oficial completo, y su servidor a veces
+        # tarda más de un minuto por anuncio: no se abren los textos.
+        "leer_texto": False,
         "web": "https://bon.navarra.es/es/ultimo",
     },
     {

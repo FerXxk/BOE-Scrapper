@@ -13,7 +13,7 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
           │ días · palabras · comunidades · provincias │
           └──────────────────┬───────────────────────┘
                              │
-   BOE (API datos abiertos)  │   44 BOP (RSS, APIs, HTML, PDF)
+   BOE (API datos abiertos)  │   37 BOP (RSS, APIs, HTML, PDF)
    sumario de cada día ──────┼────── anuncios de cada día
                              ▼
                1. ¿Coincide el título o el resumen?  ──sí──┐
@@ -24,7 +24,13 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
                                                            ▼
                         Quita lo ya avisado (data/vistos.json)
                                            │
-                                      informe HTML
+              Análisis: fase, plazas, sistema, plazo, examen, organismo
+                                           │
+            Oculta promoción interna, libre designación y traslados
+                                           │
+          Seguimiento de cada convocatoria (data/convocatorias.json)
+                                           │
+                   informe HTML del día + convocatorias.html
 ```
 
 1. **BOE.** Descarga el sumario de cada día con la [API de datos abiertos del BOE](https://www.boe.es/datosabiertos/), que es pública y no necesita clave. Revisa las secciones que configures y busca tus palabras en el título de cada disposición. En la sección *II.B Oposiciones y concursos*, los anuncios de ayuntamientos, diputaciones y comunidades autónomas tienen títulos genéricos, así que abre su texto completo y busca dentro.
@@ -32,7 +38,8 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
 3. **Filtro.** No distingue mayúsculas ni tildes: `extincion` encuentra *Extinción*. Las palabras de `EXCLUIR` descartan falsos positivos.
 4. **Sin repeticiones.** Lo que ya te ha avisado se guarda en `data/vistos.json`, así que cada ejecución solo muestra novedades.
 5. **Análisis.** Clasifica cada resultado por fase del proceso selectivo y saca los datos clave (ver abajo).
-6. **Salida.** Genera un informe HTML en `informes/`, agrupado por fase, con el enlace, el PDF y el trozo de texto donde aparece la palabra. Si algún boletín falla, lo indica al final del informe.
+6. **Filtros para opositores.** Oculta los sistemas de acceso que no sirven a quien se presenta desde fuera y agrupa los anuncios de cada convocatoria en una línea de tiempo (ver abajo).
+7. **Salida.** Genera un informe HTML en `informes/`, agrupado por fase, con el enlace, el PDF y el trozo de texto donde aparece la palabra, y actualiza `informes/convocatorias.html`. Si algún boletín falla, lo indica al final del informe.
 
 ## Análisis para opositores
 
@@ -46,6 +53,23 @@ Cada resultado se analiza con reglas sobre su título y su texto (sin IA de pago
 Arriba del informe salen dos cajas: **plazos de solicitud abiertos**, ordenados por fecha límite, y **próximos exámenes**.
 
 > Los plazos son aproximados: no descuentan festivos autonómicos ni locales. Compruébalos siempre en el boletín original.
+
+### Ocultar lo que no sirve a quien se presenta desde fuera
+
+Por defecto no salen en el informe principal los resultados de **promoción interna**, **libre designación** y **traslados/movilidad**. Van plegados al final del informe ("Ocultados N resultados…"), por si quieres echarles un vistazo. Si un anuncio convoca varios grupos y alguno es de acceso libre, se muestra; por ejemplo, La Oliva: 5 bomberos por acceso libre, más cabos y sargento por promoción interna.
+
+Se configura con `OCULTAR_SISTEMAS` en `config.py`: quita o añade sistemas, o deja la lista vacía para verlo todo. Para una ejecución suelta sin ocultar nada, usa `--sin-ocultar`.
+
+### Seguimiento de cada convocatoria
+
+Una convocatoria es un organismo más una categoría, por ejemplo *Ayuntamiento de Toledo · Bombero/a-conductor/a*. Cada anuncio que encuentra el script se añade a su convocatoria, aunque salga en otro boletín u otro día: las bases en el BOP, el extracto en el BOE, la lista de admitidos, el examen… Todo se guarda en `data/convocatorias.json`, así que la historia se va completando ejecución tras ejecución.
+
+- El informe del día incluye la sección **Seguimiento de convocatorias**, con las convocatorias que han tenido novedades: la línea de tiempo completa, la fase actual, la fecha límite y el examen si se conocen, y el **siguiente paso esperado** (por ejemplo, "Lista definitiva de admitidos / fecha del examen").
+- `informes/convocatorias.html` se rehace en cada ejecución con **todas** las convocatorias en seguimiento; las terminadas (con nombramientos) van al final.
+- "Concello", "Ajuntament" y "Udala" cuentan como "Ayuntamiento", y "Bombero/a" y "Bombero/a-conductor/a" como la misma categoría. Así se juntan, por ejemplo, las bases de un concello en el BOP con su extracto en el BOE.
+- Solo se siguen procesos de categorías de bombero y emergencias con un organismo reconocible. Los boletines enteros y las páginas de sumario no se siguen, porque no se sabe de qué organismo son.
+
+Se desactiva con `SEGUIMIENTO = False`. Para empezar de cero, borra `data/convocatorias.json`.
 
 ## Configuración
 
@@ -62,7 +86,10 @@ Todo se ajusta en [`config.py`](config.py):
 | `BOE_DEPARTAMENTOS_TEXTO_COMPLETO` | Departamentos de II.B cuyo texto se abre siempre |
 | `COMUNIDADES` | Limita los BOP a ciertas comunidades autónomas (vacío = todas) |
 | `PROVINCIAS` | Limita los BOP a ciertas provincias; se suma a `COMUNIDADES` (vacío = todas) |
+| `EXCLUIR_COMUNIDADES` | Comunidades que no se leen nunca. Por defecto Galicia y País Vasco (ver abajo) |
 | `BOP_LEER_TEXTO` | Abrir el texto de los anuncios de BOP (encuentra más, pero tarda más) |
+| `OCULTAR_SISTEMAS` | Sistemas de acceso que se ocultan. Por defecto promoción interna, libre designación y traslados |
+| `SEGUIMIENTO` | Agrupar los anuncios de cada convocatoria en una línea de tiempo |
 
 Las palabras son expresiones regulares de Python: `bomber[oa]s?` encuentra *bombero*, *bombera*, *bomberos*…
 
@@ -74,6 +101,8 @@ PROVINCIAS = ["Toledo", "Madrid"]            # y además estas
 ```
 
 Las dos listas se suman. Mayúsculas, tildes y guiones dan igual, y se admiten nombres alternativos ("Euskadi", "Comunidad Valenciana", "Baleares", "Vizcaya", "La Coruña"…). Si escribes un nombre que no existe, el script avisa y enseña los válidos. El filtro solo afecta a los BOP; el BOE es nacional y se sigue leyendo entero (para no leerlo, `LEER_BOE = False`).
+
+**Comunidades con lengua cooficial.** Por defecto no se leen los boletines de **Galicia** (A Coruña, Lugo, Ourense, Pontevedra) ni del **País Vasco** (Álava, Bizkaia, Gipuzkoa), porque en sus oposiciones se suele exigir o puntuar el gallego o el euskera. Los de Cataluña ya no están en `fuentes_bop.py`. Navarra sí se lee, porque su boletín se publica en castellano. Del BOE también se descartan los anuncios cuyo título delata un organismo de esas comunidades, como "Ayuntamiento de Narón (A Coruña)" o "Xunta de Galicia". Para leerlas, quítalas de `EXCLUIR_COMUNIDADES`.
 
 Para añadir o desactivar un boletín, edita `fuentes_bop.py` (por ejemplo, `"activo": False`).
 
@@ -116,7 +145,7 @@ docker build -t boe-scrapper .
 docker run --rm -v "$PWD/informes:/app/informes" -v "$PWD/data:/app/data" boe-scrapper
 ```
 
-En PowerShell usa `${PWD}` en lugar de `$PWD`. Los volúmenes sirven para conservar los informes y la lista de anuncios ya avisados entre ejecuciones.
+En PowerShell usa `${PWD}` en lugar de `$PWD`. Los volúmenes sirven para conservar entre ejecuciones los informes, la lista de anuncios ya avisados y el seguimiento de las convocatorias.
 
 Opciones:
 
@@ -126,6 +155,8 @@ docker run --rm boe-scrapper --hasta 2026-11-27 --dias 5 # un periodo concreto
 docker run --rm boe-scrapper --solo-boe                  # sin boletines provinciales
 docker run --rm boe-scrapper --solo-bop                  # solo boletines provinciales
 docker run --rm boe-scrapper --todo                      # incluir lo ya avisado
+docker run --rm boe-scrapper --sin-ocultar               # no ocultar promoción interna, etc.
+docker run --rm boe-scrapper --no-guardar                # no actualizar data/ (pruebas)
 docker run --rm boe-scrapper -v                          # modo detallado
 ```
 
@@ -154,23 +185,24 @@ main.py            ← punto de entrada y opciones de línea de comandos
 buscador/
   boe.py           ← lectura del sumario del BOE
   bop.py           ← lectura de los BOP (feeds, HTML, JSON, PDF)
-  analisis.py      ← fase del proceso, plazas, sistema, plazo y fecha de examen
+  analisis.py      ← fase del proceso, plazas, sistema, plazo, examen y organismo
+  seguimiento.py   ← línea de tiempo de cada convocatoria (data/convocatorias.json)
   comun.py         ← HTTP, extracción de texto (HTML/PDF) y filtro de palabras
   informe.py       ← informe HTML
 ```
 
 ## Boletines provinciales soportados
 
-Comprobado el 01/12/2026. De los 52 boletines (50 provincias más Ceuta y Melilla) se excluyen los cuatro en catalán (Barcelona, Girona, Lleida y Tarragona). De los 48 restantes, **44 se leen**:
+Comprobado el 01/12/2026. De los 52 boletines (50 provincias más Ceuta y Melilla) se excluyen los cuatro en catalán (Barcelona, Girona, Lleida y Tarragona). De los 48 restantes, **44 se pueden leer**. Por defecto se leen **37**, porque `EXCLUIR_COMUNIDADES` deja fuera los 4 de Galicia y los 3 del País Vasco (marcados con *):
 
 | Cómo se lee | Boletines |
 |---|---|
-| Feed RSS/Atom por anuncio | Badajoz, Murcia, Valladolid, Bizkaia, Ávila, Madrid (BOCM), Cantabria (solo oposiciones) |
-| API de su web | Ourense, Huelva, Cáceres (trae el texto completo de cada anuncio), León (buscador AJAX) |
-| Lista de anuncios en HTML, por fecha | Sevilla, Granada, Huesca, Córdoba, Jaén, Toledo, Salamanca, Soria, Burgos, Asturias, La Rioja, Gipuzkoa, A Coruña, Pontevedra, Cuenca |
+| Feed RSS/Atom por anuncio | Badajoz, Murcia, Valladolid, Bizkaia*, Ávila, Madrid (BOCM), Cantabria (solo oposiciones) |
+| API de su web | Ourense*, Huelva, Cáceres (trae el texto completo de cada anuncio), León (buscador AJAX) |
+| Lista de anuncios en HTML, por fecha | Sevilla, Granada, Huesca, Córdoba, Jaén, Toledo, Salamanca, Soria, Burgos, Asturias, La Rioja, Gipuzkoa*, A Coruña*, Pontevedra*, Cuenca |
 | Lista en HTML, por nº de boletín | Navarra (los 3 últimos, para no perder los extraordinarios) |
-| Lista en HTML, solo el último boletín | Teruel, Zamora, Álava, Málaga, Castellón |
-| Página de sumario completa (se busca en su texto) | Cádiz, Zaragoza, Albacete, Lugo, Las Palmas, Santa Cruz de Tenerife |
+| Lista en HTML, solo el último boletín | Teruel, Zamora, Álava*, Málaga, Castellón |
+| Página de sumario completa (se busca en su texto) | Cádiz, Zaragoza, Albacete, Lugo*, Las Palmas, Santa Cruz de Tenerife |
 | Boletín completo en PDF | Valencia, Alicante (se deduce el nº de boletín), Segovia, Ceuta, Palencia e Illes Balears |
 
 Los marcados como **"solo el último boletín"** y **"página de sumario"** sin fecha solo enseñan el boletín del día: para no perder ninguno, hay que ejecutar el script a diario.
@@ -198,7 +230,7 @@ Si un boletín tiene una página con la lista de anuncios de cada día, normalme
 ## Limitaciones
 
 - Las webs de los boletines cambian: si un portal se rediseña, su entrada en `fuentes_bop.py` dejará de funcionar y aparecerá al final del informe como "no se pudo leer" o con 0 anuncios.
-- Varios boletines publican en gallego o euskera (A Coruña, Pontevedra, Lugo, el País Vasco): añade las palabras en ese idioma. El ejemplo ya incluye "bombeiro", "emerxencias" y "suhiltzaile".
+- Si activas Galicia o el País Vasco (`EXCLUIR_COMUNIDADES`), ten en cuenta que varios de sus boletines publican en gallego o euskera. El ejemplo ya incluye "bombeiro", "emerxencias" y "suhiltzaile".
 - En los boletines leídos como PDF completo o página de sumario (Valencia, Alicante, Segovia, Ceuta, Palencia, BOIB, Cádiz, Zaragoza…), el resultado enlaza al boletín entero, no al anuncio concreto.
 - Ceuta: si un mismo día sale un boletín ordinario y uno extraordinario, solo se lee el primero de la lista.
 - Alicante: el nº de boletín se estima por los días laborables del año y se comprueba; si algún año hay muchos más festivos de lo normal, habría que ajustar la estimación en `buscador/bop.py`.

@@ -470,9 +470,16 @@ def _procesar(fuente: dict, anuncios: list[Anuncio], desde: date, hasta: date,
         elif puede_abrir and a.enlace and (fuente.get("titulos_genericos") or _RE_EMPLEO.search(normalizar(texto_feed))):
             pendientes.append((a, ident))
 
-    # 2ª pasada: abrir los anuncios dudosos, 4 a la vez por boletín
+    # 2ª pasada: abrir los anuncios dudosos, 4 a la vez por boletín. Con un límite de
+    # tiempo por boletín, para que un servidor lento no retrase toda la ejecución.
+    limite = time.monotonic() + fuente.get("tiempo_max", 240)
+    saltados = []
+
     def abrir(par):
         a, ident = par
+        if time.monotonic() > limite:
+            saltados.append(a.enlace)
+            return None
         try:
             if a.abrir == "portada":
                 if hallado := _buscar_en_portada(fuente, a.enlace, filtro, http):
@@ -486,6 +493,9 @@ def _procesar(fuente: dict, anuncios: list[Anuncio], desde: date, hasta: date,
     if pendientes:
         with ThreadPoolExecutor(max_workers=4) as pool:
             resultados += [r for r in pool.map(abrir, pendientes) if r]
+    if saltados:
+        log.warning("%s: tiempo agotado, %d anuncio(s) sin abrir (el servidor va lento).",
+                    fuente["boletin"], len(saltados))
     log.debug("%s: %d anuncios abiertos", fuente["boletin"], len(pendientes))
     return resultados, revisados
 

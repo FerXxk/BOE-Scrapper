@@ -99,7 +99,8 @@ _CATEGORIAS = [
     ("Oficial", r"\boficial (tecnico|de bomberos|del servicio)|oficial/a tecnic"),
     ("Jefe de parque/servicio", r"jefe/?a? de (parque|servicio|zona|grupo)|xefe de parque"),
     ("Bombero/a forestal", r"bomber[oa]s?/?a? forestal|bombeir[oa]s? forestal"),
-    ("Bombero/a-conductor/a", r"bomber[oa]/?a?[- ]+conductor|conductor/?a?[- ]+bomber|bombeiro condutor|condutor/?a?.bombeir"),
+    ("Bombero/a-conductor/a", r"bomber[oa]s?/?a?[- ]+conductor|conductor/?a?[- ]+bomber"
+                              r"|bombeir[oa]s?/?a?[- ]+condutor|condutor/?a?[- /]+bombeir"),
     ("Bombero/a", r"bomber[oa]|bombeir[oa]|suhiltzaile"),
     ("Conductor/a", r"conductor"),
     ("Operador/a de emergencias", r"operador/?a? de (emergencias|sala|central)|teleoperador"),
@@ -301,6 +302,62 @@ def fecha_examen(texto: str) -> date | None:
         return None
 
 
+# --------------------------------------------------------------- organismo
+
+_RE_ORGANISMO = re.compile(
+    r"(?:excm[oa]\.?\s+|ilm[oa]\.?\s+|m\.\s*i\.\s+)?"
+    r"(ayuntamiento|concello|ajuntament|udala|diputacion provincial|diputacion foral|diputacion|deputacion"
+    r"|consorcio|cabildo insular|cabildo|consell insular|mancomunidad|agencia (?:provincial|regional|insular)"
+    r"|servicio (?:provincial|regional|insular) de|comarca|entidad publica|organismo autonomo)"
+    # Tiene que seguir "de X" (o del/da/do/d'): "Ayuntamiento Descargar…" no es un organismo
+    r"(?:\s+[a-z]+){0,6}?\s+(?:de|del|da|do|de la|de las|de los|d')\s*[a-z][^,.;:()\n]{1,60}"
+)
+_RE_CORTE_ORG = re.compile(
+    r" (por la que|por el que|referente|relativ[oa]|en relacion|sobre |de fecha|que |en materia"
+    r"|para (cubrir|proveer|la cobertura|a cobertura|la provision|a provision|el acceso|o acceso|o ano|el ano)"
+    r"|mediante|de \d|n[ºo°]|correspondiente|del ejercicio|convoca|rectificacion|modificacion|correccion|anuncio"
+    r"|edicto|descargar|avda|avenida|calle|c/|bases|aprobacion|extracto|resolucion|decreto|acuerdo|ano \d|del ano)"
+)
+_MINUSCULAS = {"de", "del", "la", "las", "los", "el", "y", "e", "da", "do", "das", "dos", "d'"}
+
+
+def _bonito(nombre: str) -> str:
+    """'AYUNTAMIENTO DE TOLEDO' -> 'Ayuntamiento de Toledo'."""
+    if not nombre.isupper():
+        return nombre[0].upper() + nombre[1:]
+    palabras = nombre.lower().split()
+    return " ".join(p if (i and p in _MINUSCULAS) else p.capitalize() for i, p in enumerate(palabras))
+_SINONIMOS_ORG = [(r"^(concello|ajuntament|udala)\b", "ayuntamiento"), (r"^deputacion\b", "diputacion")]
+
+
+def organismo(*textos: str) -> tuple[str, str]:
+    """Organismo convocante: (clave normalizada, nombre para mostrar). Busca en el orden dado."""
+    for texto in textos:
+        if not texto:
+            continue
+        original = unicodedata.normalize("NFC", texto[:3000])
+        n = normalizar(original)
+        m = _RE_ORGANISMO.search(n)
+        if not m:
+            continue
+        ini, fin = m.start(1), m.end()
+        if c := _RE_CORTE_ORG.search(n, ini, fin):
+            fin = c.start()
+        clave = " ".join(n[ini:fin].split()).strip(" -")
+        nombre = " ".join(original[ini:fin].split()).strip(" -")
+        # "Ayuntamiento de" a secas no sirve, y más de 14 palabras suele ser texto arrastrado
+        # (el del consorcio de Badajoz tiene 13)
+        if len(clave.split()) < 3 or len(clave.split()) > 14 or clave.split()[-1] in _MINUSCULAS:
+            continue
+        for patron, sustituto in _SINONIMOS_ORG:
+            clave = re.sub(patron, sustituto, clave)
+        return clave, _bonito(nombre)
+    return "", ""
+
+
+CATEGORIAS_SEGUIMIENTO = {nombre for nombre, _ in _CATEGORIAS} - {"Protección civil"}
+
+
 # -------------------------------------------------------------- todo junto
 
 def analizar(r, texto: str = "") -> None:
@@ -333,3 +390,4 @@ def analizar(r, texto: str = "") -> None:
         if p.fin and f.clave in ("bases", "otros") and r.fuente == "BOE":
             r.fase = "plazo"
     r.examen = fecha_examen(base) if f.clave in ("examen", "admitidos", "bases", "plazo") else None
+    r.org_clave, r.org_nombre = organismo(r.titulo, r.seccion, texto or r.extracto)

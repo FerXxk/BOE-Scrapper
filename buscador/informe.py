@@ -9,8 +9,9 @@ from pathlib import Path
 
 from .analisis import FASES
 from .comun import Resultado, normalizar
+from .seguimiento import CSS as CSS_SEGUIMIENTO
 
-_CSS = """
+CSS = """
 body{font-family:Segoe UI,Arial,sans-serif;color:#222;max-width:960px;margin:16px auto;padding:0 12px}
 h2{color:#b3261e;margin-bottom:4px} .sub{color:#666;font-size:13px}
 h3{margin:28px 0 6px;padding:4px 0 4px 10px;border-left:6px solid var(--c);font-size:17px}
@@ -30,6 +31,7 @@ td{border-bottom:1px solid #e5e5e5;padding:10px 6px;vertical-align:top;font-size
 .caja h4{margin:0 0 6px;color:#a11} .caja li{margin:3px 0;font-size:14px}
 .caja.exa{background:#fff8e6;border-color:#f3dd9a} .caja.exa h4{color:#7a5600}
 .err{font-size:12px;color:#8a5a00;background:#fff8e1;padding:8px;border-radius:4px;margin-top:24px}
+.ocultos{margin-top:28px;color:#555} .ocultos summary{cursor:pointer;font-size:14px;padding:6px 0}
 """
 
 
@@ -86,10 +88,14 @@ def _resumen(r: Resultado) -> str:
 
 
 def generar(
-    resultados: list[Resultado], errores: list[str], carpeta: str, periodo: str, tema: str
+    resultados: list[Resultado], errores: list[str], carpeta: str, periodo: str, tema: str,
+    seguimiento_html: str = "",
 ) -> Path:
-    """Escribe el informe HTML y devuelve su ruta."""
+    """Escribe el informe HTML y devuelve su ruta. Los resultados marcados como ocultos
+    (sistema de acceso en OCULTAR_SISTEMAS) van plegados al final."""
     hoy = date.today()
+    ocultos = [r for r in resultados if r.oculto]
+    resultados = [r for r in resultados if not r.oculto]
     asunto = f"{tema} en boletines oficiales: {len(resultados)} novedad(es)"
 
     # Cajas de arriba: plazos abiertos y próximos exámenes
@@ -116,12 +122,22 @@ def generar(
                        f"<table>{filas}</table>")
     if not bloques:
         bloques.append(f"<p>Nada nuevo sobre {escape(tema.lower())} en este periodo.</p>")
+    if seguimiento_html:
+        bloques.insert(0, seguimiento_html)
+    if ocultos:
+        filas = "\n".join(_fila(r) for r in ocultos)
+        sistemas = sorted({r.sistema for r in ocultos if r.sistema})
+        bloques.append(
+            f"<details class='ocultos'><summary>Ocultados {len(ocultos)} resultado(s) por su sistema de acceso "
+            f"({escape(', '.join(sistemas))}). Se configura con OCULTAR_SISTEMAS en config.py.</summary>"
+            f"<table>{filas}</table></details>"
+        )
     err = ""
     if errores:
         err = "<div class='err'><b>Boletines que no se pudieron leer:</b><br>" + "<br>".join(map(escape, errores)) + "</div>"
 
     html = (
-        f"<html><head><meta charset='utf-8'><title>{escape(asunto)}</title><style>{_CSS}</style></head><body>"
+        f"<html><head><meta charset='utf-8'><title>{escape(asunto)}</title><style>{CSS}{CSS_SEGUIMIENTO}</style></head><body>"
         f"<h2>{escape(asunto)}</h2><div class='sub'>{escape(periodo)}</div>{''.join(cajas)}{''.join(bloques)}{err}"
         "<p class='sub'>Fuentes: API de datos abiertos del BOE y boletines provinciales. La fase, las plazas y "
         "los plazos se deducen automáticamente del texto: los plazos no descuentan festivos autonómicos ni "

@@ -92,10 +92,37 @@ LEER_BOP = True
 COMUNIDADES: list[str] = []
 PROVINCIAS: list[str] = []
 
+# Comunidades cuyos boletines no se leen nunca, aunque estén en las listas de
+# arriba. Por defecto, las de lengua cooficial propia (además de Cataluña, que
+# ya no está en fuentes_bop.py): en sus oposiciones se suele exigir o puntuar
+# el gallego o el euskera. Para leerlas, quítalas de la lista.
+# Navarra no está: su boletín (BON) se publica en castellano.
+EXCLUIR_COMUNIDADES = ["Galicia", "País Vasco"]
+
 # Abrir la página de cada anuncio de BOP para buscar en el texto completo
 # cuando el título no basta. Es más lento (una descarga por anuncio), pero
 # sin esto se pierden muchas plazas con título genérico.
 BOP_LEER_TEXTO = True
+
+# --------------------------------------------------------------------------
+# Análisis para opositores
+# --------------------------------------------------------------------------
+
+# Sistemas de acceso que no interesan a quien se presenta desde fuera. Los
+# resultados de estos sistemas no salen en el informe principal: se listan
+# plegados al final ("Ocultados") por si quieres echarles un vistazo.
+# Si un anuncio convoca varios grupos y alguno es de acceso libre, se muestra.
+# Para verlo todo, deja la lista vacía (OCULTAR_SISTEMAS = []) o ejecuta con
+# --sin-ocultar. Valores posibles: "Promoción interna", "Libre designación",
+# "Traslado / movilidad", "Interinidad / bolsa", "Acceso libre".
+OCULTAR_SISTEMAS = ["Promoción interna", "Libre designación", "Traslado / movilidad"]
+
+# Seguimiento de convocatorias: agrupa los anuncios de un mismo proceso
+# (mismo organismo y categoría) en una línea de tiempo que se guarda entre
+# ejecuciones en este archivo. Además se genera informes/convocatorias.html
+# con todas las convocatorias en seguimiento.
+SEGUIMIENTO = True
+ARCHIVO_SEGUIMIENTO = "data/convocatorias.json"
 
 # --------------------------------------------------------------------------
 # Salida
