@@ -6,7 +6,9 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from .comun import Resultado
+import re
+
+from .comun import Resultado, normalizar
 
 _CSS = """
 body{font-family:Segoe UI,Arial,sans-serif;color:#222;max-width:920px;margin:16px auto;padding:0 12px}
@@ -31,20 +33,22 @@ def _fila(r: Resultado) -> str:
     )
 
 
-def generar(resultados: list[Resultado], errores: list[str], carpeta: str, periodo: str) -> tuple[Path, str, str]:
-    """Escribe el informe y devuelve (ruta, asunto, html)."""
+def generar(
+    resultados: list[Resultado], errores: list[str], carpeta: str, periodo: str, tema: str
+) -> Path:
+    """Escribe el informe HTML y devuelve su ruta."""
     grupos: dict[str, list[Resultado]] = defaultdict(list)
     for r in resultados:
         grupos[r.fuente].append(r)
     orden = sorted(grupos, key=lambda k: (k != "BOE", k))
 
-    asunto = f"Bomberos en boletines oficiales: {len(resultados)} novedad(es)"
+    asunto = f"{tema} en boletines oficiales: {len(resultados)} novedad(es)"
     bloques = []
     for fuente in orden:
         filas = "\n".join(_fila(r) for r in sorted(grupos[fuente], key=lambda r: r.fecha, reverse=True))
         bloques.append(f"<h3>{escape(fuente)} ({len(grupos[fuente])})</h3><table>{filas}</table>")
     if not bloques:
-        bloques.append("<p>Nada nuevo sobre bomberos en este periodo.</p>")
+        bloques.append(f"<p>Nada nuevo sobre {escape(tema.lower())} en este periodo.</p>")
     err = ""
     if errores:
         err = "<div class='err'><b>Boletines que no se pudieron leer:</b><br>" + "<br>".join(map(escape, errores)) + "</div>"
@@ -56,6 +60,7 @@ def generar(resultados: list[Resultado], errores: list[str], carpeta: str, perio
         "Comprueba siempre plazos y bases en el boletín original.</p></body></html>"
     )
     Path(carpeta).mkdir(parents=True, exist_ok=True)
-    ruta = Path(carpeta) / f"bomberos-{datetime.now():%Y%m%d-%H%M}.html"
+    slug = re.sub(r"[^a-z0-9]+", "-", normalizar(tema)).strip("-") or "informe"
+    ruta = Path(carpeta) / f"{slug}-{datetime.now():%Y%m%d-%H%M}.html"
     ruta.write_text(html, encoding="utf-8")
-    return ruta, asunto, html
+    return ruta

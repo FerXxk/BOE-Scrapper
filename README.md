@@ -1,65 +1,142 @@
-# boe-bomberos
+# BOE-Scrapper
 
-Busca cada día en el **BOE** y en los **boletines provinciales (BOP)** todo lo relacionado con bomberos (oposiciones, bolsas, normativa, consorcios…) y genera un informe HTML con enlaces. Opcionalmente lo envía por correo.
+Alertas por palabras clave sobre los boletines oficiales españoles. Cada día revisa el **BOE** y los **boletines provinciales (BOP)**, se queda solo con lo que coincide con tus palabras y te genera un informe HTML con enlaces.
+
+Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa de un sector, subvenciones, licitaciones… Tú defines las palabras en `config.py`.
+
+> **Por qué no basta con las alertas del BOE:** las alertas por correo de *Mi BOE* filtran por el título, pero muchos anuncios tienen títulos genéricos (*"Resolución del Ayuntamiento de X, referente a la convocatoria para proveer varias plazas"*). Lo que buscas está dentro del texto. Este script abre esos anuncios y busca dentro. Además, el BOE no incluye los boletines provinciales, que es donde se publican las bases completas.
 
 ## Cómo funciona
 
-- **BOE**: usa la [API de datos abiertos](https://www.boe.es/datosabiertos/) (sumario diario, sin clave). Filtra por palabras clave en el título. En *II.B Oposiciones y concursos* los anuncios de ayuntamientos y diputaciones tienen títulos genéricos ("…para proveer varias plazas"), así que abre su texto completo y busca "bombero" dentro.
-- **BOP**: lee los feeds RSS/Atom de los boletines listados en `fuentes_bop.py`. Si el título no basta y el anuncio parece de empleo público, abre la página o el PDF y busca en el texto.
-- Guarda lo ya avisado en `data/vistos.json` para no repetir.
-- La búsqueda no distingue mayúsculas ni tildes.
+```
+          ┌────────────── config.py ──────────────┐
+          │ días · palabras · secciones · provincias │
+          └──────────────────┬───────────────────────┘
+                             │
+   BOE (API datos abiertos)  │   BOP (feeds RSS/Atom)
+   sumario de cada día ──────┼────── últimos anuncios
+                             ▼
+               1. ¿Coincide el título o el resumen?  ──sí──┐
+                             │ no                          │
+               2. ¿Título genérico / parece relevante?     │
+                             │ sí                          │
+               3. Abre el texto (HTML o PDF) y busca  ─sí──┤
+                                                           ▼
+                        Quita lo ya avisado (data/vistos.json)
+                                           │
+                                      informe HTML
+```
+
+1. **BOE.** Descarga el sumario de cada día con la [API de datos abiertos del BOE](https://www.boe.es/datosabiertos/), que es pública y no necesita clave. Revisa las secciones que configures y busca tus palabras en el título de cada disposición. En la sección *II.B Oposiciones y concursos*, los anuncios de ayuntamientos, diputaciones y comunidades autónomas tienen títulos genéricos, así que abre su texto completo y busca dentro.
+2. **BOP.** Lee los feeds RSS/Atom de los boletines provinciales y autonómicos que aparecen en `fuentes_bop.py`. Busca primero en el título y el resumen. Si no hay coincidencia pero el anuncio parece relevante (por ejemplo, contiene "convocatoria", "plaza", "bases"…), abre la página o el PDF y busca en el texto.
+3. **Filtro.** No distingue mayúsculas ni tildes: `extincion` encuentra *Extinción*. Las palabras de `EXCLUIR` descartan falsos positivos.
+4. **Sin repeticiones.** Lo que ya te ha avisado se guarda en `data/vistos.json`, así que cada ejecución solo muestra novedades.
+5. **Salida.** Genera un informe HTML en `informes/`, agrupado por boletín, con el enlace, el PDF y el trozo de texto donde aparece la palabra. Si algún boletín falla, lo indica al final del informe.
 
 ## Configuración
 
-Todo está en [`config.py`](config.py):
+Todo se ajusta en [`config.py`](config.py):
 
-| Opción | Para qué |
+| Opción | Para qué sirve |
 |---|---|
-| `DIAS` | Cuántos días hacia atrás revisar |
+| `TEMA` | Nombre del tema; aparece en el título y en el nombre del informe |
+| `DIAS` | Cuántos días hacia atrás revisar (también con `--dias`) |
 | `PALABRAS_TITULO` | Palabras que se buscan en títulos y resúmenes |
-| `PALABRAS_TEXTO` | Palabras que se buscan en el texto completo de anuncios con título genérico |
-| `EXCLUIR` | Palabras que descartan un resultado (p. ej. contratos de suministro) |
-| `SECCIONES_BOE` | Secciones del BOE a revisar |
-| `PROVINCIAS` | Limitar los BOP a ciertas provincias (vacío = todas) |
-| `BOP_LEER_TEXTO` | Abrir el texto de los anuncios de BOP (más completo, más lento) |
-| `ENVIAR_CORREO` | Enviar el informe por SMTP (credenciales en `.env`) |
+| `PALABRAS_TEXTO` | Palabras que se buscan en el texto completo de los anuncios con título genérico (conviene que sean más concretas) |
+| `EXCLUIR` | Palabras que descartan un resultado |
+| `SECCIONES_BOE` | Secciones del BOE: `1` disposiciones generales, `2B` oposiciones, `3` otras disposiciones, `5A` contratación… |
+| `BOE_DEPARTAMENTOS_TEXTO_COMPLETO` | Departamentos de II.B cuyo texto se abre siempre |
+| `PROVINCIAS` | Limita los BOP a ciertas provincias (vacío = todas) |
+| `BOP_LEER_TEXTO` | Abrir el texto de los anuncios de BOP (encuentra más, pero tarda más) |
 
-Para añadir o desactivar un boletín, edita `fuentes_bop.py` (`"activo": False`).
+Las palabras son expresiones regulares de Python: `bomber[oa]s?` encuentra *bombero*, *bombera*, *bomberos*…
+
+Para añadir o desactivar un boletín, edita `fuentes_bop.py` (por ejemplo, `"activo": False`).
+
+## Ejemplo de uso: oposiciones y normativa de bomberos
+
+El `config.py` que viene en el repo está preparado para este caso:
+
+```python
+TEMA = "Bomberos"
+DIAS = 3
+
+PALABRAS_TITULO = [r"bomber[oa]s?", r"extincion de incendios", r"salvamento",
+                   r"proteccion civil", r"incendios forestales", ...]
+PALABRAS_TEXTO  = [r"bomber[oa]s?", r"extincion de incendios", r"salvamento y extincion"]
+
+SECCIONES_BOE = ["1", "2B", "3"]   # normativa + oposiciones + otras disposiciones
+```
+
+Resultado real con el BOE del 23 al 27 de noviembre de 2026: **6 convocatorias de bombero** (Almería, La Oliva, Diputación de Cáceres, Agencia de Extinción de Incendios de Granada, Palencia…). Solo una tenía la palabra en el título; las otras cinco estaban dentro del texto.
+
+Otros ejemplos de configuración:
+
+```python
+# Policía local
+TEMA = "Policía local"
+PALABRAS_TITULO = [r"polic[ií]a local", r"agentes? de (la )?polic[ií]a"]
+PALABRAS_TEXTO  = [r"polic[ií]a local"]
+
+# Normativa de autoconsumo eléctrico
+TEMA = "Autoconsumo"
+SECCIONES_BOE = ["1", "3"]
+PALABRAS_TITULO = [r"autoconsumo", r"fotovoltaic", r"comunidades? energ[eé]ticas?"]
+LEER_BOP = False
+```
 
 ## Uso con Docker
 
 ```bash
-docker build -t boe-bomberos .
-docker run --rm -v "$PWD/informes:/app/informes" -v "$PWD/data:/app/data" boe-bomberos
+docker build -t boe-scrapper .
+docker run --rm -v "$PWD/informes:/app/informes" -v "$PWD/data:/app/data" boe-scrapper
 ```
 
-En PowerShell cambia `$PWD` por `${PWD}`. Opciones útiles:
+En PowerShell usa `${PWD}` en lugar de `$PWD`. Los volúmenes sirven para conservar los informes y la lista de anuncios ya avisados entre ejecuciones.
+
+Opciones:
 
 ```bash
-docker run --rm boe-bomberos --dias 7          # última semana
-docker run --rm boe-bomberos --solo-boe        # sin BOP
-docker run --rm boe-bomberos --todo            # ignorar lo ya avisado
-docker run --rm --env-file .env boe-bomberos --correo   # enviar por correo
+docker run --rm boe-scrapper --dias 7                    # última semana
+docker run --rm boe-scrapper --hasta 2026-11-27 --dias 5 # un periodo concreto
+docker run --rm boe-scrapper --solo-boe                  # sin boletines provinciales
+docker run --rm boe-scrapper --solo-bop                  # solo boletines provinciales
+docker run --rm boe-scrapper --todo                      # incluir lo ya avisado
+docker run --rm boe-scrapper -v                          # modo detallado
 ```
 
-Si cambias `config.py`, vuelve a hacer `docker build`, o monta el archivo:
-`-v "$PWD/config.py:/app/config.py"`.
+Si cambias `config.py`, vuelve a ejecutar `docker build` o monta el archivo con `-v "$PWD/config.py:/app/config.py"`.
 
 ## Uso sin Docker
+
+Necesitas Python 3.10 o superior.
 
 ```bash
 pip install -r requirements.txt
 python main.py --dias 3
 ```
 
-## Programarlo cada mañana
+## Programarlo cada día
 
-- **Windows**: Programador de tareas → acción `docker run --rm -v ...` a las 9:00, de lunes a sábado.
-- **Linux/servidor**: `cron` con `0 9 * * 1-6 docker run --rm ... boe-bomberos --correo`.
-- **GitHub Actions**: un workflow con `schedule` que ejecute `python main.py --correo` usando los secretos SMTP.
+- **Windows:** en el Programador de tareas, crea una tarea que ejecute `docker run --rm -v ... boe-scrapper` a las 9:00, de lunes a sábado (el BOE no se publica los domingos).
+- **Linux o servidor:** con `cron`: `0 9 * * 1-6 cd /ruta/BOE-Scrapper && docker run --rm -v "$PWD/informes:/app/informes" -v "$PWD/data:/app/data" boe-scrapper`.
+
+## Estructura
+
+```
+config.py          ← lo que tienes que tocar
+fuentes_bop.py     ← lista de feeds de boletines provinciales
+main.py            ← punto de entrada y opciones de línea de comandos
+buscador/
+  boe.py           ← lectura del sumario del BOE
+  bop.py           ← lectura de feeds RSS/Atom de los BOP
+  comun.py         ← HTTP, extracción de texto (HTML/PDF) y filtro de palabras
+  informe.py       ← informe HTML
+```
 
 ## Limitaciones
 
-- No todos los BOP tienen RSS o API; los que no tienen no se pueden leer (ver `fuentes_bop.py`).
-- Algunos boletines publican solo PDF escaneado: sin texto no se puede buscar dentro.
-- Las bases completas de las plazas locales están en el BOP o boletín autonómico; el BOE solo publica el anuncio de apertura de plazo.
+- No todos los BOP tienen RSS o API. Los que no tienen no se pueden leer (en `fuentes_bop.py` se indica cuáles y por qué).
+- Algunos boletines solo publican PDF escaneados. Sin texto, no se puede buscar dentro.
+- El BOE solo publica un extracto de las convocatorias locales; las bases completas están en el BOP o en el boletín autonómico. Comprueba siempre plazos y requisitos en el boletín original.
+- Los feeds de los BOP solo muestran los últimos anuncios. Si revisas muchos días hacia atrás, en los boletines con mucho volumen pueden faltar los más antiguos.

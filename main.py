@@ -1,13 +1,12 @@
 """
-Busca en el BOE y en los boletines provinciales todo lo relacionado con
-bomberos (oposiciones, normativa…) y genera un informe HTML.
+Busca en el BOE y en los boletines provinciales las disposiciones que
+coinciden con las palabras clave de config.py y genera un informe HTML.
 
 Uso:
     python main.py                 # usa DIAS de config.py
     python main.py --dias 7        # últimos 7 días
     python main.py --todo          # ignora lo ya avisado (data/vistos.json)
     python main.py --solo-boe      # sin boletines provinciales
-    python main.py --correo        # envía el informe por SMTP (ver .env.example)
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import config
-from buscador import boe, bop, correo, informe
+from buscador import boe, bop, informe
 from buscador.comun import Filtro, Http, log
 from fuentes_bop import FUENTES_BOP
 
@@ -44,7 +43,6 @@ def main() -> int:
     p.add_argument("--no-guardar", action="store_true", help="no actualizar data/vistos.json")
     p.add_argument("--solo-boe", action="store_true")
     p.add_argument("--solo-bop", action="store_true")
-    p.add_argument("--correo", action="store_true", help="enviar por correo (o ENVIAR_CORREO en config.py)")
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args()
 
@@ -90,18 +88,11 @@ def main() -> int:
     unicos = {r.id: r for r in resultados}
     resultados = list(unicos.values())
 
-    ruta, asunto, html = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo)
+    ruta = informe.generar(resultados, errores, config.CARPETA_INFORMES, periodo, config.TEMA)
     print()
     for r in sorted(resultados, key=lambda r: (r.fuente != "BOE", r.fuente)):
         print(f"[{r.fuente} {r.fecha}] {r.titulo}\n    {r.url}")
     print(f"\n{len(resultados)} novedad(es). Informe: {ruta}")
-
-    if resultados and (a.correo or config.ENVIAR_CORREO):
-        try:
-            print(f"Correo enviado a {correo.enviar(asunto, html)}")
-        except Exception as e:
-            print(f"No se pudo enviar el correo: {e}", file=sys.stderr)
-            return 1
 
     if not a.no_guardar:
         guardar_vistos(ruta_vistos, vistos | set(unicos))

@@ -1,10 +1,16 @@
 """
-Configuración de boe-bomberos.
+Configuración de BOE-Scrapper.
 
 Cambia aquí cuántos días mirar hacia atrás, qué palabras buscar y qué
 boletines leer. Las expresiones son regex de Python y no distinguen
 mayúsculas/minúsculas (ni tildes: "extincion" encuentra "extinción").
+
+Las palabras que vienen de serie son un ejemplo para bomberos;
+cámbialas por las del tema que quieras seguir.
 """
+
+# Nombre del tema, para el título y el nombre del informe.
+TEMA = "Bomberos"
 
 # --------------------------------------------------------------------------
 # Periodo
@@ -78,16 +84,11 @@ PROVINCIAS: list[str] = []
 BOP_LEER_TEXTO = True
 
 # --------------------------------------------------------------------------
-# Salida y avisos
+# Salida
 # --------------------------------------------------------------------------
 
 CARPETA_INFORMES = "informes"
 ARCHIVO_VISTOS = "data/vistos.json"
-
-# Envío por correo (opcional). Las credenciales NO van aquí: se leen de
-# variables de entorno (ver .env.example):
-#   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, MAIL_TO
-ENVIAR_CORREO = False
 
 # Segundos máximos por petición HTTP y pausa entre descargas de texto
 # (para no saturar los servidores de los boletines).

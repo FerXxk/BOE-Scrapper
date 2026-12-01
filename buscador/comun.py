@@ -11,11 +11,11 @@ from dataclasses import dataclass, field
 
 import requests
 
-log = logging.getLogger("boe-bomberos")
+log = logging.getLogger("boe-scrapper")
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36 boe-bomberos/1.0"
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36 BOE-Scrapper/1.0"
 )
 
 
