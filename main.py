@@ -19,8 +19,37 @@ from pathlib import Path
 
 import config
 from buscador import boe, bop, informe
-from buscador.comun import Filtro, Http, log
-from fuentes_bop import FUENTES_BOP
+from buscador.comun import Filtro, Http, log, normalizar
+from fuentes_bop import ALIAS, COMUNIDADES, FUENTES_BOP
+
+
+def _clave(nombre: str) -> str:
+    """Nombre comparable: sin tildes, minúsculas y con guiones como espacios."""
+    return " ".join(normalizar(nombre).replace("-", " ").split())
+
+
+def provincias_elegidas(comunidades: list[str], provincias: list[str]) -> set[str] | None:
+    """Une las provincias de las comunidades elegidas y las provincias sueltas.
+    Devuelve None si no se ha elegido nada (= leer todas)."""
+    if not comunidades and not provincias:
+        return None
+    alias = {_clave(k): v for k, v in ALIAS.items()}
+    por_comunidad = {_clave(c): ps for c, ps in COMUNIDADES.items()}
+    conocidas = {_clave(p) for ps in COMUNIDADES.values() for p in ps}
+    elegidas: set[str] = set()
+    for nombre in comunidades:
+        clave = _clave(alias.get(_clave(nombre), nombre))
+        if clave in por_comunidad:
+            elegidas |= {_clave(p) for p in por_comunidad[clave]}
+        else:
+            log.warning("Comunidad desconocida en config.py: %r. Válidas: %s", nombre, ", ".join(COMUNIDADES))
+    for nombre in provincias:
+        clave = _clave(alias.get(_clave(nombre), nombre))
+        if clave in conocidas:
+            elegidas.add(clave)
+        else:
+            log.warning("Provincia desconocida en config.py: %r", nombre)
+    return elegidas
 
 
 def cargar_vistos(ruta: Path) -> set[str]:
@@ -74,11 +103,17 @@ def main() -> int:
             dia += timedelta(days=1)
 
     if config.LEER_BOP and not a.solo_boe:
-        provincias = {p.lower() for p in config.PROVINCIAS}
+        provincias = provincias_elegidas(getattr(config, "COMUNIDADES", []), config.PROVINCIAS)
         fuentes = [
             f for f in FUENTES_BOP
-            if f.get("activo", True) and (not provincias or f["provincia"].lower() in provincias)
+            if f.get("activo", True) and (provincias is None or _clave(f["provincia"]) in provincias)
         ]
+        if provincias is not None:
+            sin_fuente = sorted(p for p in provincias if p not in {_clave(f["provincia"]) for f in fuentes})
+            if sin_fuente:
+                nombres = {_clave(p): p for ps in COMUNIDADES.values() for p in ps}
+                log.info("Sin boletín que se pueda leer: %s (ver NO_LEIDOS y EXCLUIDOS_CATALAN en fuentes_bop.py)",
+                         ", ".join(nombres.get(p, p) for p in sin_fuente))
         log.info("Leyendo %d boletines provinciales/autonómicos…", len(fuentes))
         res, errs = bop.buscar(fuentes, desde, a.hasta, filtro, http, config.BOP_LEER_TEXTO, vistos)
         resultados += res

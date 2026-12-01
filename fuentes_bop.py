@@ -527,6 +527,55 @@ NO_LEIDOS = {
     },
 }
 
+# Provincias de cada comunidad autónoma (para COMUNIDADES en config.py).
+# Los nombres de provincia coinciden con el campo "provincia" de FUENTES_BOP.
+COMUNIDADES = {
+    "Andalucía": ["Almería", "Cádiz", "Córdoba", "Granada", "Huelva", "Jaén", "Málaga", "Sevilla"],
+    "Aragón": ["Huesca", "Teruel", "Zaragoza"],
+    "Asturias": ["Asturias"],
+    "Illes Balears": ["Illes Balears"],
+    "Canarias": ["Las Palmas", "Santa Cruz de Tenerife"],
+    "Cantabria": ["Cantabria"],
+    "Castilla y León": ["Ávila", "Burgos", "León", "Palencia", "Salamanca", "Segovia", "Soria",
+                        "Valladolid", "Zamora"],
+    "Castilla-La Mancha": ["Albacete", "Ciudad Real", "Cuenca", "Guadalajara", "Toledo"],
+    "Cataluña": ["Barcelona", "Girona", "Lleida", "Tarragona"],
+    "Comunitat Valenciana": ["Alicante", "Castellón", "Valencia"],
+    "Extremadura": ["Badajoz", "Cáceres"],
+    "Galicia": ["A Coruña", "Lugo", "Ourense", "Pontevedra"],
+    "Madrid": ["Madrid"],
+    "Murcia": ["Murcia"],
+    "Navarra": ["Navarra"],
+    "País Vasco": ["Álava", "Bizkaia", "Gipuzkoa"],
+    "La Rioja": ["La Rioja"],
+    "Ceuta": ["Ceuta"],
+    "Melilla": ["Melilla"],
+}
+
+# Otros nombres con los que se puede escribir una comunidad o provincia en config.py.
+# (Mayúsculas, tildes y guiones dan igual.)
+ALIAS = {
+    "principado de asturias": "Asturias",
+    "baleares": "Illes Balears", "islas baleares": "Illes Balears",
+    "castilla la mancha": "Castilla-La Mancha",
+    "catalunya": "Cataluña",
+    "comunidad valenciana": "Comunitat Valenciana", "valenciana": "Comunitat Valenciana",
+    "pais valencia": "Comunitat Valenciana",
+    "comunidad de madrid": "Madrid",
+    "region de murcia": "Murcia",
+    "comunidad foral de navarra": "Navarra",
+    "euskadi": "País Vasco", "pais vasco": "País Vasco",
+    # provincias
+    "la coruna": "A Coruña", "coruna": "A Coruña",
+    "araba": "Álava", "vizcaya": "Bizkaia", "guipuzcoa": "Gipuzkoa",
+    "tenerife": "Santa Cruz de Tenerife", "gran canaria": "Las Palmas",
+    "castellon de la plana": "Castellón", "castello": "Castellón",
+    "alacant": "Alicante",
+    "orense": "Ourense", "gerona": "Girona", "lerida": "Lleida",
+    "oviedo": "Asturias", "santander": "Cantabria", "logrono": "La Rioja",
+    "pamplona": "Navarra", "palma": "Illes Balears", "mallorca": "Illes Balears",
+}
+
 # Excluidos a propósito porque publican en catalán. Barcelona tiene un feed
 # que funciona: https://bop.diba.cat/dades-obertes/butlleti-del-dia/feed
 # (el asunto va en el resumen y el servidor es lento; timeout 120 s).

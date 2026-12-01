@@ -77,8 +77,19 @@ BOE_DEPARTAMENTOS_TEXTO_COMPLETO = ["ADMINISTRACIÓN LOCAL", "COMUNIDAD*", "CIUD
 
 LEER_BOP = True
 
-# Provincias a leer. Vacío = todas las de fuentes_bop.py que estén activas.
-# Ejemplo: PROVINCIAS = ["Sevilla", "Málaga", "Cádiz"]
+# Qué boletines provinciales leer, por comunidad autónoma y/o por provincia.
+# Se suman: COMUNIDADES = ["Andalucía"] y PROVINCIAS = ["Madrid"] lee las 8
+# provincias andaluzas más Madrid. Si los dos están vacíos, se leen todas.
+# Mayúsculas, tildes y guiones dan igual, y se admiten nombres alternativos
+# ("Euskadi", "Comunidad Valenciana", "Baleares", "Vizcaya", "La Coruña"…).
+# La lista de comunidades y sus provincias está en fuentes_bop.py (COMUNIDADES).
+# Esto solo afecta a los BOP: el BOE es nacional y se sigue leyendo entero
+# (para no leerlo, pon LEER_BOE = False).
+#
+# Ejemplos:
+#   COMUNIDADES = ["Andalucía", "Extremadura"]
+#   PROVINCIAS = ["Toledo", "Madrid"]
+COMUNIDADES: list[str] = []
 PROVINCIAS: list[str] = []
 
 # Abrir la página de cada anuncio de BOP para buscar en el texto completo

@@ -10,7 +10,7 @@ Sirve para seguir cualquier tema: oposiciones de un cuerpo concreto, normativa d
 
 ```
           ┌────────────── config.py ──────────────┐
-          │ días · palabras · secciones · provincias │
+          │ días · palabras · comunidades · provincias │
           └──────────────────┬───────────────────────┘
                              │
    BOE (API datos abiertos)  │   44 BOP (RSS, APIs, HTML, PDF)
@@ -46,10 +46,20 @@ Todo se ajusta en [`config.py`](config.py):
 | `EXCLUIR` | Palabras que descartan un resultado |
 | `SECCIONES_BOE` | Secciones del BOE: `1` disposiciones generales, `2B` oposiciones, `3` otras disposiciones, `5A` contratación… |
 | `BOE_DEPARTAMENTOS_TEXTO_COMPLETO` | Departamentos de II.B cuyo texto se abre siempre |
-| `PROVINCIAS` | Limita los BOP a ciertas provincias (vacío = todas) |
+| `COMUNIDADES` | Limita los BOP a ciertas comunidades autónomas (vacío = todas) |
+| `PROVINCIAS` | Limita los BOP a ciertas provincias; se suma a `COMUNIDADES` (vacío = todas) |
 | `BOP_LEER_TEXTO` | Abrir el texto de los anuncios de BOP (encuentra más, pero tarda más) |
 
 Las palabras son expresiones regulares de Python: `bomber[oa]s?` encuentra *bombero*, *bombera*, *bomberos*…
+
+Para limitar los boletines provinciales a una zona:
+
+```python
+COMUNIDADES = ["Andalucía", "Extremadura"]   # todas sus provincias
+PROVINCIAS = ["Toledo", "Madrid"]            # y además estas
+```
+
+Las dos listas se suman. Mayúsculas, tildes y guiones dan igual, y se admiten nombres alternativos ("Euskadi", "Comunidad Valenciana", "Baleares", "Vizcaya", "La Coruña"…). Si escribes un nombre que no existe, el script avisa y enseña los válidos. El filtro solo afecta a los BOP; el BOE es nacional y se sigue leyendo entero (para no leerlo, `LEER_BOE = False`).
 
 Para añadir o desactivar un boletín, edita `fuentes_bop.py` (por ejemplo, `"activo": False`).
 
